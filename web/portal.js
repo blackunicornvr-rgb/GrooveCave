@@ -75,6 +75,23 @@
     list.replaceChildren(...items);
   };
 
+  const renderProfile = () => {
+    const band = me.band;
+    $("profileLink").href = `/bandas/${encodeURIComponent(band.slug)}`;
+    $("photoPreview").hidden = !band.photoUrl;
+    $("photoEmpty").hidden = Boolean(band.photoUrl);
+    if (band.photoUrl) $("photoPreview").src = band.photoUrl;
+    const form = $("profileForm");
+    if (form.dataset.loaded) return;
+    form.dataset.loaded = "1";
+    form.elements.city.value = band.city || "";
+    form.elements.bio.value = band.bio || "";
+    form.elements.instagramUrl.value = band.instagram_url || "";
+    form.elements.youtubeUrl.value = band.youtube_url || "";
+    form.elements.bandcampUrl.value = band.bandcamp_url || "";
+    form.elements.websiteUrl.value = band.website_url || "";
+  };
+
   const refresh = async () => {
     me = await postJson("/api/band-portal", { bandKey });
     $("bandName").textContent = me.band.name;
@@ -82,6 +99,7 @@
     const genreSelect = document.querySelector('#trackUpload select[name="genre"]');
     if (genreSelect && !genreSelect.dataset.touched) genreSelect.value = me.band.genre;
     renderTracks();
+    renderProfile();
     await Promise.all([renderBandMonth(), renderAiWinners()]).catch((error) => console.error(error));
   };
 
@@ -130,6 +148,48 @@
     } finally {
       button.disabled = false;
       button.textContent = "Subir canción";
+    }
+  });
+
+  $("profileForm").addEventListener("submit", async (event) => {
+    event.preventDefault();
+    const form = event.target;
+    if (!form.reportValidity()) return;
+    const button = form.querySelector('button[type="submit"]');
+    button.disabled = true;
+    try {
+      await postJson("/api/band-portal/profile", { bandKey, ...Object.fromEntries(new FormData(form)) });
+      $("profileMessage").textContent = "Perfil guardado.";
+      await refresh();
+    } catch (error) {
+      $("profileMessage").textContent = error.message;
+    } finally {
+      button.disabled = false;
+    }
+  });
+
+  $("photoForm").addEventListener("submit", async (event) => {
+    event.preventDefault();
+    const form = event.target;
+    if (!form.reportValidity()) return;
+    const data = new FormData(form);
+    if (data.get("file")?.size > 3 * 1024 * 1024) { $("photoMessage").textContent = "La imagen debe pesar como máximo 3 MB."; return; }
+    data.set("bandKey", bandKey);
+    const button = form.querySelector('button[type="submit"]');
+    button.disabled = true;
+    button.textContent = "Subiendo…";
+    try {
+      const response = await fetch("/api/band-portal/photo", { method: "POST", body: data });
+      const result = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(result.error || "No se pudo subir la foto.");
+      form.reset();
+      $("photoMessage").textContent = "Foto actualizada.";
+      await refresh();
+    } catch (error) {
+      $("photoMessage").textContent = error.message;
+    } finally {
+      button.disabled = false;
+      button.textContent = "Subir foto";
     }
   });
 

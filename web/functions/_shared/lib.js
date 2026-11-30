@@ -326,3 +326,109 @@ export const pickWinners = (entries) => {
   const overall = rankEntries(Object.values(byGenre))[0] || null;
   return { byGenre, overall };
 };
+
+// --- Perfiles de banda ----------------------------------------------------
+
+export const MAX_IMAGE_BYTES = 3 * 1024 * 1024;
+
+// Detecta el formato por los primeros bytes (no confiamos en el tipo que declara el navegador).
+export const sniffImage = (bytes) => {
+  const b = new Uint8Array(bytes.slice(0, 12));
+  if (b[0] === 0xff && b[1] === 0xd8 && b[2] === 0xff) return { ext: "jpg", type: "image/jpeg" };
+  if (b[0] === 0x89 && b[1] === 0x50 && b[2] === 0x4e && b[3] === 0x47) return { ext: "png", type: "image/png" };
+  const text = String.fromCharCode(...b);
+  if (text.startsWith("RIFF") && text.slice(8, 12) === "WEBP") return { ext: "webp", type: "image/webp" };
+  return null;
+};
+
+export const storeImage = async (env, prefix, file) => {
+  if (!env.GROOVECAVE_AUDIO) throw new HttpError(503, "El almacenamiento no está configurado todavía.");
+  if (!file || typeof file === "string" || typeof file.arrayBuffer !== "function") throw new HttpError(400, "Adjunta una imagen.");
+  if (file.size <= 0 || file.size > MAX_IMAGE_BYTES) throw new HttpError(413, "La imagen debe pesar como máximo 3 MB.");
+  const bytes = await file.arrayBuffer();
+  const kind = sniffImage(bytes);
+  if (!kind) throw new HttpError(400, "Formato no admitido. Usa JPG, PNG o WEBP.");
+  const key = `images/${prefix}/${crypto.randomUUID()}.${kind.ext}`;
+  await env.GROOVECAVE_AUDIO.put(key, bytes, { httpMetadata: { contentType: kind.type } });
+  return key;
+};
+
+// Enlace opcional que debe pertenecer a uno de los dominios indicados.
+export const platformUrl = (value, hosts, field) => {
+  const url = optionalUrl(value, field);
+  if (!url) return null;
+  const host = new URL(url).hostname.replace(/^www\./, "");
+  if (!hosts.some((allowed) => host === allowed || host.endsWith(`.${allowed}`))) {
+    throw new HttpError(400, `Revisa ${field}: debe ser de ${hosts.join(" o ")}.`);
+  }
+  return url;
+};
+
+export const PUBLIC_BAND_FIELDS = `id, slug, name, genre, city, bio, spotify_url, other_url, instagram_url, youtube_url,
+  bandcamp_url, website_url, photo_key, followers_count, followers_source`;
+
+// Convierte una fila de bands en el objeto público (sin email ni claves).
+export const publicBand = (row) => {
+  const { photo_key: photoKey, ...band } = row;
+  return { ...band, photoUrl: photoKey ? `/api/images/${photoKey.replace(/^images\//, "")}` : null };
+};
+
+// Historial público de concursos de una banda: Banda del Mes y directos de canciones IA.
+export const bandHistory = async (env, bandId) => {
+  const { results: entries } = await env.GROOVECAVE_DB.prepare(`
+    SELECT c.id, c.title, c.status, c.winner_entry_id, e.id AS entry_id, e.genre, t.title AS track,
+           COUNT(v.score) AS votes, COALESCE(AVG(v.score), 0) AS average
+    FROM contest_entries e
+    JOIN contests c ON c.id = e.contest_id
+    LEFT JOIN tracks t ON t.id = e.track_id
+    LEFT JOIN votes v ON v.entry_id = e.id
+    WHERE e.band_id = ? AND e.status = 'active' AND c.type = 'band_month'
+    GROUP BY e.id ORDER BY c.closes_at DESC LIMIT 24
+  `).bind(bandId).all();
+
+  // Ganadoras por género de los concursos cerrados en los que participó.
+  const history = [];
+  for (const row of entries) {
+    let result = row.status === "closed" ? "participante" : "en curso";
+    if (row.status === "closed") {
+      if (row.winner_entry_id === row.entry_id) result = "ganadora";
+      else {
+        const { byGenre } = pickWinners(await entryResults(env, row.id));
+        if (byGenre[row.genre]?.id === row.entry_id) result = `ganadora de ${row.genre}`;
+      }
+    }
+    history.push({
+      contestId: row.id, title: row.title, track: row.track, genre: row.genre, result,
+      votes: Number(row.votes), average: Math.round(Number(row.average) * 100) / 100
+    });
+  }
+
+  const { results: performances } = await env.GROOVECAVE_DB.prepare(`
+    SELECT c.id AS contestId, c.title, c.genre, s.title AS song, s.creator_name AS creator,
+           p.event_date, p.venue, p.video_url, p.status
+    FROM performances p
+    JOIN contests c ON c.id = p.contest_id
+    LEFT JOIN contest_entries e ON e.id = c.winner_entry_id
+    LEFT JOIN ai_songs s ON s.id = e.ai_song_id
+    WHERE p.band_id = ? AND p.status != 'cancelled'
+    ORDER BY COALESCE(p.event_date, p.created_at) DESC
+  `).bind(bandId).all();
+
+  return { contests: history, performances };
+};
+
+// Datos públicos de un perfil de banda. Lo usan la API y la página /bandas/:slug.
+export const loadBandProfile = async (env, slug) => {
+  const band = await env.GROOVECAVE_DB.prepare(
+    `SELECT ${PUBLIC_BAND_FIELDS} FROM bands WHERE slug = ? AND status = 'approved'`
+  ).bind(String(slug || "").slice(0, 80)).first();
+  if (!band) return null;
+  const { results } = await env.GROOVECAVE_DB.prepare(
+    "SELECT id, title, genre, r2_key FROM tracks WHERE band_id = ? AND status = 'approved' ORDER BY COALESCE(reviewed_at, created_at) DESC"
+  ).bind(band.id).all();
+  return {
+    band: publicBand(band),
+    tracks: results.map(({ r2_key: key, ...track }) => ({ ...track, audioUrl: `/api/audio/${key}` })),
+    history: await bandHistory(env, band.id)
+  };
+};

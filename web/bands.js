@@ -18,11 +18,16 @@
         return;
       }
       directory.replaceChildren(...bands.map((band) => el("article", { class: "band-card" },
-        el("h3", { text: band.name }),
+        el("a", { class: "band-card-head", href: `/bandas/${encodeURIComponent(band.slug)}` },
+          band.photoUrl
+            ? el("img", { class: "band-thumb", src: band.photoUrl, alt: "", loading: "lazy", width: "56", height: "56" })
+            : el("span", { class: "band-thumb band-thumb-empty", "aria-hidden": "true", text: band.name.slice(0, 1).toUpperCase() }),
+          el("h3", { text: band.name })),
         el("p", { class: "meta", text: [band.genre, band.city].filter(Boolean).join(" · ") }),
         band.bio ? el("p", { class: "band-bio", text: band.bio }) : null,
         el("p", { class: "band-followers", text: `${band.followers_count.toLocaleString("es-ES")} seguidores${band.followers_source === "spotify" ? " (verificado en Spotify)" : ""}` }),
         el("div", { class: "band-links" },
+          el("a", { href: `/bandas/${encodeURIComponent(band.slug)}`, text: "Ver perfil" }),
           band.spotify_url ? el("a", { href: band.spotify_url, target: "_blank", rel: "noopener", text: "Spotify" }) : null,
           band.other_url ? el("a", { href: band.other_url, target: "_blank", rel: "noopener", text: "Más música" }) : null)
       )));

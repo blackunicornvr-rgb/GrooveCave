@@ -8,7 +8,11 @@ import * as bands from "../web/functions/api/bands/index.js";
 import * as bandSlug from "../web/functions/api/bands/[slug].js";
 import * as tracks from "../web/functions/api/tracks/index.js";
 import * as audio from "../web/functions/api/audio/[[path]].js";
-import * as portal from "../web/functions/api/band-portal.js";
+import * as portal from "../web/functions/api/band-portal/index.js";
+import * as portalProfile from "../web/functions/api/band-portal/profile.js";
+import * as portalPhoto from "../web/functions/api/band-portal/photo.js";
+import * as images from "../web/functions/api/images/[[path]].js";
+import * as profilePage from "../web/functions/bandas/[slug].js";
 import * as voterApi from "../web/functions/api/voter.js";
 import * as contests from "../web/functions/api/contests/index.js";
 import * as contest from "../web/functions/api/contests/[id]/index.js";
@@ -343,4 +347,73 @@ test("acepta el binding R2 con el nombre AUDIO_BUCKET", async () => {
   delete env.GROOVECAVE_AUDIO;
   await approvedBandWithTrack(env, "Banda Bucket", "Folk");
   assert.equal(env.AUDIO_BUCKET.objects.size, 1);
+});
+
+const PNG = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 13, 1, 2, 3]);
+
+test("perfil de banda: editar, foto, página pública e historial", async () => {
+  const env = makeEnv();
+  const band = await approvedBandWithTrack(env, "Luna Verde", "Folk");
+
+  const edit = await call(portalProfile.onRequestPost, env, { method: "POST", body: {
+    bandKey: band.bandKey, city: "Granada", bio: "Folk <b>de</b> montaña", instagramUrl: "https://www.instagram.com/lunaverde",
+    youtubeUrl: "https://youtu.be/abc", bandcampUrl: "https://lunaverde.bandcamp.com", websiteUrl: "https://lunaverde.es"
+  } });
+  assert.equal(edit.status, 200, JSON.stringify(edit.data));
+  assert.equal(edit.data.profileUrl, "/bandas/luna-verde");
+  const badLink = await call(portalProfile.onRequestPost, env, { method: "POST", body: { bandKey: band.bandKey, instagramUrl: "https://evil.example/x" } });
+  assert.equal(badLink.status, 400);
+
+  // Foto: se rechaza un archivo que no es imagen aunque diga serlo.
+  const fake = new FormData();
+  fake.set("bandKey", band.bandKey); fake.set("file", new File([new Uint8Array([1, 2, 3, 4])], "x.png", { type: "image/png" }));
+  assert.equal((await call(portalPhoto.onRequestPost, env, { method: "POST", form: fake })).status, 400);
+  const photo = new FormData();
+  photo.set("bandKey", band.bandKey); photo.set("file", new File([PNG], "foto.png", { type: "image/png" }));
+  const uploaded = await call(portalPhoto.onRequestPost, env, { method: "POST", form: photo });
+  assert.equal(uploaded.status, 201, JSON.stringify(uploaded.data));
+  const segments = uploaded.data.photoUrl.replace("/api/images/", "").split("/");
+  const image = await call(images.onRequestGet, env, { params: { path: segments } });
+  assert.equal(image.status, 200);
+  assert.equal(image.headers.get("Content-Type"), "image/png");
+
+  // Una segunda foto sustituye y borra la anterior.
+  const photo2 = new FormData();
+  photo2.set("bandKey", band.bandKey); photo2.set("file", new File([PNG], "foto2.png", { type: "image/png" }));
+  await call(portalPhoto.onRequestPost, env, { method: "POST", form: photo2 });
+  assert.equal((await call(images.onRequestGet, env, { params: { path: segments } })).status, 404);
+
+  // Gana la Banda del Mes para que aparezca en su historial.
+  const created = await adminCall(env, "POST", ["contests"], { type: "band_month", title: "Banda del Mes · Enero", opensAt: "2020-01-01", closesAt: "2099-01-01" });
+  const id = String(created.data.id);
+  await call(enter.onRequestPost, env, { method: "POST", params: { id }, body: { bandKey: band.bandKey, trackId: band.trackId } });
+  const { data } = await call(contest.onRequestGet, env, { params: { id } });
+  for (let i = 0; i < 3; i++) {
+    await call(vote.onRequestPost, env, { method: "POST", params: { id }, headers: { Cookie: await voterCookie(env, `80.0.0.${i}`) }, body: { entryId: data.entries[0].id, score: 5 } });
+  }
+  await adminCall(env, "POST", ["contests", id, "close"]);
+
+  const api = await call(bandSlug.onRequestGet, env, { params: { slug: "luna-verde" } });
+  assert.equal(api.data.band.city, "Granada");
+  assert.equal(api.data.band.contact_email, undefined);
+  assert.equal(api.data.band.photo_key, undefined);
+  assert.ok(api.data.band.photoUrl);
+  assert.equal(api.data.history.contests[0].result, "ganadora");
+
+  const html = await call(profilePage.onRequestGet, env, { params: { slug: "luna-verde" } });
+  assert.equal(html.status, 200);
+  const text = new TextDecoder().decode(html.data);
+  assert.match(text, /<h1>Luna Verde<\/h1>/);
+  assert.match(text, /Folk &lt;b&gt;de&lt;\/b&gt; montaña/, "la bio se escapa");
+  assert.match(text, /og:image" content="https:\/\/groovecave\.test\/api\/images\//);
+  assert.match(text, /Banda del Mes · Enero/);
+  assert.match(text, /data-src="\/api\/audio\/tracks\//);
+
+  const missing = await call(profilePage.onRequestGet, env, { params: { slug: "no-existe" } });
+  assert.equal(missing.status, 404);
+
+  // Si la banda deja de estar aprobada, su perfil y su foto dejan de ser públicos.
+  await adminCall(env, "POST", ["bands", String(band.bandId)], { action: "reject" });
+  assert.equal((await call(profilePage.onRequestGet, env, { params: { slug: "luna-verde" } })).status, 404);
+  assert.equal((await call(images.onRequestGet, env, { params: { path: api.data.band.photoUrl.replace("/api/images/", "").split("/") } })).status, 404);
 });

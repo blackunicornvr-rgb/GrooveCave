@@ -77,3 +77,12 @@
 .arena-style-card{min-width:0;overflow:hidden}
 .waitlist-form label.consent{display:flex;gap:10px;align-items:flex-start}
 .waitlist-form label.consent input{display:inline-block;width:auto;flex:none;margin:4px 0 0}
+
+/* Enlaces a perfiles de banda */
+.band-card-head{display:flex;gap:12px;align-items:center;color:inherit;margin-bottom:6px}
+.band-card-head h3{margin:0}
+.band-card-head:hover h3{color:var(--gold-light)}
+.band-thumb{width:56px;height:56px;border-radius:14px;object-fit:cover;flex:none}
+.band-thumb-empty{display:grid;place-items:center;font-weight:900;font-size:1.4rem;color:#17130d;background:linear-gradient(135deg,var(--gold),#e0875b)}
+.band-link{color:inherit;font-weight:700;text-decoration:underline;text-underline-offset:3px}
+.profile-photo-preview{width:96px;height:96px;border-radius:18px;object-fit:cover;border:1px solid var(--line)}

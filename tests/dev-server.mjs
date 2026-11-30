@@ -13,7 +13,10 @@ const routes = [
   [/^\/api\/bands\/([^/]+)$/, "bands/[slug].js", (m) => ({ slug: m[1] })],
   [/^\/api\/tracks$/, "tracks/index.js", () => ({})],
   [/^\/api\/audio\/(.+)$/, "audio/[[path]].js", (m) => ({ path: m[1].split("/") })],
-  [/^\/api\/band-portal$/, "band-portal.js", () => ({})],
+  [/^\/api\/band-portal$/, "band-portal/index.js", () => ({})],
+  [/^\/api\/band-portal\/(profile|photo)$/, null, (m) => ({ portal: m[1] })],
+  [/^\/api\/images\/(.+)$/, "images/[[path]].js", (m) => ({ path: m[1].split("/") })],
+  [/^\/bandas\/([^/]+)$/, "../bandas/[slug].js", (m) => ({ slug: decodeURIComponent(m[1]) })],
   [/^\/api\/voter$/, "voter.js", () => ({})],
   [/^\/api\/contests$/, "contests/index.js", () => ({})],
   [/^\/api\/contests\/(\d+)$/, "contests/[id]/index.js", (m) => ({ id: m[1] })],
@@ -49,10 +52,11 @@ const toRequest = async (req, port) => {
 
 const callApi = async (request) => {
   const { pathname } = new URL(request.url);
+  // Las rutas de /bandas/ se enrutan igual que /api/.
   for (const [pattern, file, getParams] of routes) {
     const match = pathname.match(pattern);
     if (!match) continue;
-    const mod = await fn(file || `contests/[id]/${match[2]}.js`);
+    const mod = await fn(file || (match[1] === "profile" || match[1] === "photo" ? `band-portal/${match[1]}.js` : `contests/[id]/${match[2]}.js`));
     const handler = mod[`onRequest${request.method[0]}${request.method.slice(1).toLowerCase()}`];
     if (!handler) return new Response("Method Not Allowed", { status: 405 });
     return handler({ request, env, params: getParams(match) });
@@ -92,6 +96,18 @@ const seed = async (port) => {
     await callApi(new Request(`http://localhost:${port}/api/tracks`, { method: "POST", body: form, headers: { "CF-Connecting-IP": "8.8.8.8" } }));
   }
   for (const track of (await admin("pending")).tracks) await admin(`tracks/${track.id}`, { action: "approve" });
+  // Perfil completo de ejemplo (la foto se toma de SEED_PHOTO si existe).
+  await json("/api/band-portal/profile", "POST", {
+    bandKey: keys["Cables Rojos"], city: "Sevilla",
+    bio: "Cuarteto de funk sevillano nacido en un local de ensayo de Triana.\nGroove de bajo, vientos y mucha calle.",
+    instagramUrl: "https://instagram.com/cablesrojos", youtubeUrl: "https://youtube.com/@cablesrojos", bandcampUrl: "https://cablesrojos.bandcamp.com"
+  });
+  if (process.env.SEED_PHOTO) {
+    const form = new FormData();
+    form.set("bandKey", keys["Cables Rojos"]);
+    form.set("file", new File([await readFile(process.env.SEED_PHOTO)], "foto.jpg", { type: "image/jpeg" }));
+    await callApi(new Request(`http://localhost:${port}/api/band-portal/photo`, { method: "POST", body: form, headers: { "CF-Connecting-IP": "6.6.6.6" } }));
+  }
   const month = await admin("contests", { type: "band_month", title: "Banda del Mes · Diciembre 2026", description: "Vota tu banda favorita de cada género.", opensAt: "2026-11-01 00:00", closesAt: "2026-12-31 23:00" });
   const { tracks } = await (await callApi(new Request(`http://localhost:${port}/api/tracks`))).json();
   for (const [name, key] of Object.entries(keys)) {
@@ -124,7 +140,7 @@ createServer(async (req, res) => {
   try {
     const url = new URL(req.url, "http://localhost");
     let response;
-    if (url.pathname.startsWith("/api/")) {
+    if (url.pathname.startsWith("/api/") || url.pathname.startsWith("/bandas/")) {
       response = await callApi(await toRequest(req, port));
     } else {
       const file = normalize(join(new URL("../web/", import.meta.url).pathname, url.pathname === "/" ? "index.html" : url.pathname));

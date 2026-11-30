@@ -149,3 +149,11 @@ CREATE TABLE IF NOT EXISTS performances (
   status TEXT NOT NULL DEFAULT 'assigned' CHECK (status IN ('assigned', 'done', 'cancelled')),
   created_at TEXT NOT NULL DEFAULT (datetime('now'))
 );
+
+-- ---- Perfiles de banda (ver db/migrations/0003_perfiles_banda.sql) ----
+ALTER TABLE bands ADD COLUMN photo_key TEXT;
+ALTER TABLE bands ADD COLUMN instagram_url TEXT;
+ALTER TABLE bands ADD COLUMN youtube_url TEXT;
+ALTER TABLE bands ADD COLUMN bandcamp_url TEXT;
+ALTER TABLE bands ADD COLUMN website_url TEXT;
+ALTER TABLE bands ADD COLUMN updated_at TEXT;

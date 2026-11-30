@@ -1,6 +1,6 @@
 import {
-  GENRES, MAX_FOLLOWERS, HttpError, email, genre, handle, json, optionalUrl, rateLimit,
-  readJsonBody, slugify, spotifyArtistId, spotifyFollowers, str, verifyTurnstile
+  GENRES, MAX_FOLLOWERS, PUBLIC_BAND_FIELDS, HttpError, email, genre, handle, json, optionalUrl, rateLimit,
+  publicBand, readJsonBody, slugify, spotifyArtistId, spotifyFollowers, str, verifyTurnstile
 } from "../../_shared/lib.js";
 
 // GET /api/bands?genre=Funk — bandas aprobadas (datos públicos únicamente).
@@ -9,11 +9,11 @@ export const onRequestGet = handle(async ({ request, env }) => {
   const filter = url.searchParams.get("genre");
   const where = filter && GENRES.includes(filter) ? "AND genre = ?" : "";
   const statement = env.GROOVECAVE_DB.prepare(`
-    SELECT id, slug, name, genre, city, bio, spotify_url, other_url, followers_count, followers_source
+    SELECT ${PUBLIC_BAND_FIELDS}
     FROM bands WHERE status = 'approved' ${where} ORDER BY name LIMIT 500
   `);
   const { results } = await (where ? statement.bind(filter) : statement).all();
-  return json({ bands: results, maxFollowers: MAX_FOLLOWERS, genres: GENRES });
+  return json({ bands: results.map(publicBand), maxFollowers: MAX_FOLLOWERS, genres: GENRES });
 });
 
 // POST /api/bands — solicitud de alta de una banda emergente (queda pendiente de revisión).

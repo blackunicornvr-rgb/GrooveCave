@@ -1,4 +1,4 @@
-import { bandFromKey, handle, json, rateLimit, readJsonBody } from "../_shared/lib.js";
+import { bandFromKey, handle, json, publicBand, rateLimit, readJsonBody } from "../../_shared/lib.js";
 
 // POST /api/band-portal { bandKey } — datos privados de la banda: sus canciones (todos los estados) y concursos.
 export const onRequestPost = handle(async ({ request, env }) => {
@@ -14,7 +14,15 @@ export const onRequestPost = handle(async ({ request, env }) => {
     WHERE e.band_id = ? AND e.status = 'active' ORDER BY c.closes_at DESC
   `).bind(band.id).all();
   return json({
-    band: { id: band.id, name: band.name, slug: band.slug, genre: band.genre, followers: band.followers_count },
+    band: {
+      ...publicBand({
+        id: band.id, slug: band.slug, name: band.name, genre: band.genre, city: band.city, bio: band.bio,
+        spotify_url: band.spotify_url, other_url: band.other_url, instagram_url: band.instagram_url,
+        youtube_url: band.youtube_url, bandcamp_url: band.bandcamp_url, website_url: band.website_url,
+        photo_key: band.photo_key
+      }),
+      followers: band.followers_count
+    },
     tracks,
     entries
   });
