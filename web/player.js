@@ -472,7 +472,7 @@
         color: colorFor(track.genre || track.band), src: track.audioUrl, seconds: 0
       })));
       const note = document.querySelector("#catalogo .demo-note");
-      if (note) note.textContent = "Música de bandas emergentes con menos de 100.000 seguidores, revisada por el equipo de GrooveCave.";
+      if (note) note.textContent = "Música de bandas emergentes e independientes, revisada por el equipo de GrooveCave.";
       renderCards();
       renderQueue();
     })

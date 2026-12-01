@@ -1,14 +1,15 @@
 import {
-  GENRES, HttpError, MAX_FOLLOWERS, entryResults, handle, intId, json, optionalUrl, pickWinners,
+  GENRES, HttpError, entryResults, handle, intId, json, optionalUrl, pickWinners,
   randomToken, readJsonBody, requireAdmin, sha256, str
 } from "../../_shared/lib.js";
+import { decide, reverifyBand } from "../../_shared/eligibility.js";
 
 // Panel de administración: todas las rutas exigen `Authorization: Bearer <ADMIN_TOKEN>`.
 //
 // GET  /api/admin/pending                      → bandas, canciones, canciones IA y ofertas de directo pendientes
 // GET  /api/admin/contests                     → todos los concursos
 // GET  /api/admin/waitlist                     → últimas solicitudes de la lista de espera
-// POST /api/admin/bands/:id      { action: approve|reject|new-key, followers? }
+// POST /api/admin/bands/:id      { action: approve|reject|new-key|reverify, followers? }
 // POST /api/admin/tracks/:id     { action: approve|reject }
 // POST /api/admin/ai-songs/:id   { action: approve|reject }
 // POST /api/admin/entries/:id    { action: withdraw }
@@ -33,7 +34,9 @@ const routes = {
   "GET pending": async (env) => {
     const db = env.GROOVECAVE_DB;
     const [bands, tracks, aiSongs, applications] = await Promise.all([
-      db.prepare("SELECT id, name, genre, city, bio, contact_email, spotify_url, other_url, followers_count, followers_source, created_at FROM bands WHERE status = 'pending' ORDER BY created_at").all(),
+      db.prepare(`SELECT id, name, genre, city, bio, contact_email, spotify_url, deezer_url, other_url, followers_count, followers_declared,
+                         followers_source, label_status, label_name, eligibility, verification, verified_at, created_at
+                  FROM bands WHERE status = 'pending' ORDER BY created_at`).all(),
       db.prepare("SELECT t.id, t.title, t.genre, t.r2_key, t.created_at, b.name AS band FROM tracks t JOIN bands b ON b.id = t.band_id WHERE t.status = 'pending' ORDER BY t.created_at").all(),
       db.prepare("SELECT s.id, s.title, s.creator_name, s.creator_email, s.ai_tool, s.notes, s.r2_key, s.created_at, c.title AS contest, c.genre FROM ai_songs s JOIN contests c ON c.id = s.contest_id WHERE s.status = 'pending' ORDER BY s.created_at").all(),
       db.prepare(`SELECT a.id, a.contest_id, a.message, a.created_at, b.id AS band_id, b.name AS band, b.genre, c.title AS contest
@@ -61,25 +64,31 @@ const routes = {
   },
 
   "POST bands/:id": async (env, data, id) => {
-    const action = reviewAction(data, ["approve", "reject", "new-key"]);
-    const band = await env.GROOVECAVE_DB.prepare("SELECT * FROM bands WHERE id = ?").bind(id).first();
+    const action = reviewAction(data, ["approve", "reject", "new-key", "reverify"]);
+    let band = await env.GROOVECAVE_DB.prepare("SELECT * FROM bands WHERE id = ?").bind(id).first();
     if (!band) throw new HttpError(404, "Banda no encontrada.");
 
-    if (data.followers !== undefined && data.followers !== null && data.followers !== "") {
-      const followers = Number(data.followers);
-      if (!Number.isInteger(followers) || followers < 0) throw new HttpError(400, "Seguidores no válidos.");
-      if (followers > MAX_FOLLOWERS) {
-        await env.GROOVECAVE_DB.prepare("UPDATE bands SET status = 'rejected', key_hash = NULL, reviewed_at = datetime('now') WHERE id = ?").bind(id).run();
-        return json({ ok: true, status: "rejected", reason: "Supera los 100.000 seguidores." });
-      }
-      await env.GROOVECAVE_DB.prepare(
-        "UPDATE bands SET followers_count = ?, followers_source = 'admin', followers_checked_at = datetime('now') WHERE id = ?"
-      ).bind(followers, id).run();
+    if (action === "reverify") {
+      const result = await reverifyBand(env, band);
+      return json({ ok: true, eligibility: result.eligibility, followers: result.followers, reason: result.reason, report: result.report });
     }
 
-    if (action === "reject") {
+    // Corrección manual de seguidores: recalcula la elegibilidad con el sello que se detectó.
+    if (data.followers !== undefined && data.followers !== null && data.followers !== "" && Number(data.followers) !== band.followers_count) {
+      const followers = Number(data.followers);
+      if (!Number.isInteger(followers) || followers < 0) throw new HttpError(400, "Seguidores no válidos.");
+      let majorLabel = null;
+      try { majorLabel = JSON.parse(band.verification || "{}").majorLabel || null; } catch { /* informe antiguo */ }
+      const decision = decide({ followers, majorLabel, declaredStatus: band.label_status, confirmed: true });
+      await env.GROOVECAVE_DB.prepare(
+        "UPDATE bands SET followers_count = ?, followers_source = 'admin', eligibility = ?, followers_checked_at = datetime('now') WHERE id = ?"
+      ).bind(followers, decision.eligibility, id).run();
+      band = { ...band, followers_count: followers, eligibility: decision.eligibility };
+    }
+
+    if (action === "reject" || (action === "approve" && band.eligibility === "no_elegible")) {
       await env.GROOVECAVE_DB.prepare("UPDATE bands SET status = 'rejected', key_hash = NULL, reviewed_at = datetime('now') WHERE id = ?").bind(id).run();
-      return json({ ok: true, status: "rejected" });
+      return json({ ok: true, status: "rejected", reason: action === "approve" ? "No cumple el criterio: más de 100.000 seguidores y contrato con una multinacional." : undefined });
     }
     if (action === "new-key" && band.status !== "approved") throw new HttpError(409, "Solo las bandas aprobadas tienen clave.");
 

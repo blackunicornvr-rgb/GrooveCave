@@ -19,7 +19,7 @@ export const onRequestPost = handle(async ({ request, env }) => {
         id: band.id, slug: band.slug, name: band.name, genre: band.genre, city: band.city, bio: band.bio,
         spotify_url: band.spotify_url, other_url: band.other_url, instagram_url: band.instagram_url,
         youtube_url: band.youtube_url, bandcamp_url: band.bandcamp_url, website_url: band.website_url,
-        photo_key: band.photo_key
+        photo_key: band.photo_key, deezer_url: band.deezer_url, eligibility: band.eligibility
       }),
       followers: band.followers_count
     },

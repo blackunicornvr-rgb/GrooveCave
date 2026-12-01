@@ -16,7 +16,7 @@ const fmtDate = (value) => {
 const initials = (name) => name.split(/\s+/).filter(Boolean).slice(0, 2).map((word) => word[0]).join("").toUpperCase();
 
 const LINKS = [
-  ["spotify_url", "Spotify"], ["instagram_url", "Instagram"], ["youtube_url", "YouTube"],
+  ["spotify_url", "Spotify"], ["deezer_url", "Deezer"], ["instagram_url", "Instagram"], ["youtube_url", "YouTube"],
   ["bandcamp_url", "Bandcamp"], ["website_url", "Web"], ["other_url", "Más música"]
 ];
 
@@ -80,7 +80,7 @@ export const onRequestGet = async ({ params, env, request }) => {
   const { band, tracks, history } = profile;
   const url = `${origin}/bandas/${band.slug}`;
   const place = [band.genre, band.city].filter(Boolean).join(" · ");
-  const description = band.bio ? band.bio.slice(0, 180) : `${band.name}: ${place}. Escúchala en GrooveCave, la casa de las bandas emergentes.`;
+  const description = band.bio ? band.bio.slice(0, 180) : `${band.name}: ${place}. Escúchala en GrooveCave, la casa de las bandas emergentes e independientes.`;
   const links = LINKS.filter(([field]) => band[field]).map(([field, label]) =>
     `<a class="profile-link" href="${esc(band[field])}" target="_blank" rel="noopener nofollow">${label}</a>`).join("");
 
@@ -114,10 +114,10 @@ export const onRequestGet = async ({ params, env, request }) => {
           ? `<img class="profile-photo" src="${esc(band.photoUrl)}" alt="Foto de ${esc(band.name)}" width="180" height="180" />`
           : `<div class="profile-photo profile-photo-empty" aria-hidden="true">${esc(initials(band.name))}</div>`}
         <div class="profile-headline">
-          <p class="eyebrow">Banda emergente</p>
+          <p class="eyebrow">${band.eligibility === "independiente" ? "Banda independiente" : "Banda emergente"}</p>
           <h1>${esc(band.name)}</h1>
           <p class="profile-place">${esc(place)}</p>
-          <p class="profile-followers">${Number(band.followers_count).toLocaleString("es-ES")} seguidores${band.followers_source === "spotify" ? " · verificado en Spotify" : ""}</p>
+          <p class="profile-followers">${Number(band.followers_count).toLocaleString("es-ES")} seguidores${{ spotify: " · verificado en Spotify", deezer: " · verificado en Deezer" }[band.followers_source] || ""}</p>
           <div class="profile-actions">
             ${tracks.length ? `<button type="button" class="button button-primary" data-play-all>▶ Escuchar</button>` : ""}
             <button type="button" class="button button-dark" data-share data-url="${esc(url)}" data-title="${esc(band.name)}">Compartir</button>

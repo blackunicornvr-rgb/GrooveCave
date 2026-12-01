@@ -1,6 +1,7 @@
 import {
   HttpError, bandFromKey, contestStatus, handle, intId, json, rateLimit, readJsonBody
 } from "../../../_shared/lib.js";
+import { needsRecheck, reverifyBand } from "../../../_shared/eligibility.js";
 
 // POST /api/contests/:id/enter { bandKey, trackId } — una banda aprobada inscribe una de sus canciones
 // publicadas en la Banda del Mes. Una inscripción por banda y concurso.
@@ -9,6 +10,11 @@ export const onRequestPost = handle(async ({ request, params, env }) => {
   await rateLimit(env, request, "contest_enter", 10, "-10 minutes");
   const data = await readJsonBody(request, 2000);
   const band = await bandFromKey(env, data.bandKey);
+  // Antes de competir se vuelve a comprobar el criterio si la última verificación tiene más de 30 días.
+  if (needsRecheck(band)) {
+    const result = await reverifyBand(env, band);
+    if (!result.eligible) throw new HttpError(403, `Tu banda ya no cumple el criterio de GrooveCave: ${result.reason} Escríbenos si crees que es un error.`);
+  }
   const trackId = intId(data.trackId, "La canción");
 
   const contest = await env.GROOVECAVE_DB.prepare("SELECT * FROM contests WHERE id = ?").bind(contestId).first();

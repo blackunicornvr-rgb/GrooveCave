@@ -95,7 +95,7 @@
   const refresh = async () => {
     me = await postJson("/api/band-portal", { bandKey });
     $("bandName").textContent = me.band.name;
-    $("bandMeta").textContent = `${me.band.genre} · ${me.band.followers.toLocaleString("es-ES")} seguidores · límite 100.000`;
+    $("bandMeta").textContent = `${me.band.genre} · ${me.band.followers.toLocaleString("es-ES")} seguidores${me.band.eligibility === "independiente" ? " · banda independiente" : ""}`;
     const genreSelect = document.querySelector('#trackUpload select[name="genre"]');
     if (genreSelect && !genreSelect.dataset.touched) genreSelect.value = me.band.genre;
     renderTracks();

@@ -32,14 +32,30 @@ CREATE TABLE IF NOT EXISTS bands (
   bio TEXT CHECK (bio IS NULL OR length(bio) <= 1500),
   contact_email TEXT NOT NULL COLLATE NOCASE,
   spotify_url TEXT,
+  deezer_url TEXT,
   other_url TEXT,
-  followers_count INTEGER NOT NULL CHECK (followers_count >= 0 AND followers_count <= 100000),
-  followers_source TEXT NOT NULL CHECK (followers_source IN ('declarado', 'spotify', 'admin')),
+  instagram_url TEXT,
+  youtube_url TEXT,
+  bandcamp_url TEXT,
+  website_url TEXT,
+  photo_key TEXT,
+  -- Seguidores: el mayor entre lo declarado y lo comprobado (Deezer/Spotify).
+  followers_count INTEGER NOT NULL CHECK (followers_count >= 0),
+  followers_declared INTEGER NOT NULL DEFAULT 0 CHECK (followers_declared >= 0),
+  followers_source TEXT NOT NULL CHECK (followers_source IN ('declarado', 'spotify', 'deezer', 'admin')),
   followers_checked_at TEXT NOT NULL DEFAULT (datetime('now')),
+  -- Situación discográfica declarada y sello, si lo hay.
+  label_status TEXT NOT NULL DEFAULT 'autogestion' CHECK (label_status IN ('autogestion', 'indie', 'multinacional')),
+  label_name TEXT,
+  -- Resultado de la verificación automática: emergente (<100.000), independiente (sin multinacional) o no_elegible.
+  eligibility TEXT NOT NULL DEFAULT 'emergente' CHECK (eligibility IN ('emergente', 'independiente', 'no_elegible')),
+  verification TEXT,
+  verified_at TEXT,
   status TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'approved', 'rejected')),
   key_hash TEXT UNIQUE,
   consent INTEGER NOT NULL CHECK (consent = 1),
   created_at TEXT NOT NULL DEFAULT (datetime('now')),
+  updated_at TEXT,
   reviewed_at TEXT
 );
 CREATE INDEX IF NOT EXISTS idx_bands_status ON bands(status, genre);
@@ -150,10 +166,3 @@ CREATE TABLE IF NOT EXISTS performances (
   created_at TEXT NOT NULL DEFAULT (datetime('now'))
 );
 
--- ---- Perfiles de banda (ver db/migrations/0003_perfiles_banda.sql) ----
-ALTER TABLE bands ADD COLUMN photo_key TEXT;
-ALTER TABLE bands ADD COLUMN instagram_url TEXT;
-ALTER TABLE bands ADD COLUMN youtube_url TEXT;
-ALTER TABLE bands ADD COLUMN bandcamp_url TEXT;
-ALTER TABLE bands ADD COLUMN website_url TEXT;
-ALTER TABLE bands ADD COLUMN updated_at TEXT;
