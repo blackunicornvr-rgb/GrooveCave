@@ -1,4 +1,5 @@
 import { loadBandProfile } from "../_shared/lib.js";
+import { recordStat } from "../_shared/stats.js";
 
 // GET /bandas/:slug — perfil público de una banda, renderizado en el servidor
 // (así el enlace muestra foto, nombre y descripción al compartirlo en redes).
@@ -41,10 +42,12 @@ const page = ({ title, description, image, url, body, status = 200 }) => new Res
     <link rel="stylesheet" href="/styles.css" />
     <link rel="stylesheet" href="/app.css" />
     <link rel="stylesheet" href="/band-profile.css" />
+    <link rel="stylesheet" href="/listener.css" />
   </head>
   <body>
-    <header class="topbar"><div class="container nav"><a class="brand" href="/"><span class="brand-mark">🦇</span><span>GrooveCave</span></a><a class="button button-small button-dark" href="/#bandas">Todas las bandas</a></div></header>
+    <header class="topbar"><div class="container nav"><a class="brand" href="/"><span class="brand-mark">🦇</span><span>GrooveCave</span></a><span class="nav-actions"><a class="button button-small button-dark" href="/#bandas">Bandas</a><a class="button button-small button-dark" href="/cuenta.html" data-account-link>Mi cuenta</a></span></div></header>
     <main class="profile">${body}</main>
+    <script src="/listener.js"></script>
     <script src="/band-profile.js"></script>
   </body>
 </html>`, {
@@ -76,8 +79,12 @@ export const onRequestGet = async ({ params, env, request }) => {
     return new Response("Error interno", { status: 500 });
   }
   if (!profile) return notFound(origin);
+  // Visita al perfil (una por persona y día). Un fallo aquí nunca rompe la página.
+  const isBot = /bot|crawl|spider|preview|facebookexternalhit|whatsapp|telegram/i.test(request.headers.get("User-Agent") || "");
+  if (!isBot) await recordStat(env, request, { bandId: profile.band.id, kind: "view" }).catch(() => {});
 
-  const { band, tracks, history } = profile;
+  const { band, tracks, products, history } = profile;
+  const price = (cents, currency) => new Intl.NumberFormat("es-ES", { style: "currency", currency: currency.toUpperCase() }).format(cents / 100);
   const url = `${origin}/bandas/${band.slug}`;
   const place = [band.genre, band.city].filter(Boolean).join(" · ");
   const description = band.bio ? band.bio.slice(0, 180) : `${band.name}: ${place}. Escúchala en GrooveCave, la casa de las bandas emergentes e independientes.`;
@@ -86,10 +93,10 @@ export const onRequestGet = async ({ params, env, request }) => {
 
   const trackList = tracks.length
     ? `<ol class="profile-tracks">${tracks.map((track, i) => `
-        <li><button type="button" class="profile-track" data-src="${esc(track.audioUrl)}" data-title="${esc(track.title)}" data-index="${i}">
+        <li class="profile-track-row"><button type="button" class="profile-track" data-src="${esc(track.audioUrl)}" data-title="${esc(track.title)}" data-track-id="${track.id}" data-index="${i}">
           <span class="profile-track-icon" aria-hidden="true">▶</span>
           <span class="profile-track-text"><strong>${esc(track.title)}</strong><span>${esc(track.genre)}</span></span>
-        </button></li>`).join("")}</ol>
+        </button><button type="button" class="track-fav" data-fav="${track.id}" aria-pressed="false" aria-label="Añadir «${esc(track.title)}» a favoritos">♡</button><button type="button" class="track-add" data-add="${track.id}" aria-label="Añadir «${esc(track.title)}» a una lista">＋</button></li>`).join("")}</ol>
        <div class="profile-player" hidden><p class="profile-now" aria-live="polite"></p><audio controls preload="none"></audio></div>`
     : `<p class="arena-empty">Esta banda aún no ha publicado canciones.</p>`;
 
@@ -117,9 +124,10 @@ export const onRequestGet = async ({ params, env, request }) => {
           <p class="eyebrow">${band.eligibility === "independiente" ? "Banda independiente" : "Banda emergente"}</p>
           <h1>${esc(band.name)}</h1>
           <p class="profile-place">${esc(place)}</p>
-          <p class="profile-followers">${Number(band.followers_count).toLocaleString("es-ES")} seguidores${{ spotify: " · verificado en Spotify", deezer: " · verificado en Deezer" }[band.followers_source] || ""}</p>
+          <p class="profile-followers"><span data-groove-followers>${band.grooveFollowers}</span> en GrooveCave · ${Number(band.followers_count).toLocaleString("es-ES")} seguidores${{ spotify: " · verificado en Spotify", deezer: " · verificado en Deezer" }[band.followers_source] || ""}</p>
           <div class="profile-actions">
             ${tracks.length ? `<button type="button" class="button button-primary" data-play-all>▶ Escuchar</button>` : ""}
+            <button type="button" class="button button-dark" data-follow="${band.id}" aria-pressed="false">Seguir</button>
             <button type="button" class="button button-dark" data-share data-url="${esc(url)}" data-title="${esc(band.name)}">Compartir</button>
           </div>
           ${links ? `<nav class="profile-links" aria-label="Enlaces de la banda">${links}</nav>` : ""}
@@ -128,6 +136,14 @@ export const onRequestGet = async ({ params, env, request }) => {
     </section>
     <div class="container profile-body">
       <section class="portal-panel"><h2>Canciones</h2>${trackList}</section>
+      ${products.length ? `<section class="portal-panel" id="merch"><h2>Merchandising</h2><div class="shop-grid">${products.map((product) => `
+        <article class="shop-card">
+          ${product.imageUrl ? `<img src="${esc(product.imageUrl)}" alt="${esc(product.title)}" loading="lazy" />` : `<div class="shop-card-empty" aria-hidden="true">👕</div>`}
+          <div class="shop-card-body"><h3>${esc(product.title)}</h3>${product.description ? `<p>${esc(product.description)}</p>` : ""}
+            <p class="shop-price">${price(product.price_cents, product.currency)}</p>
+            <button type="button" class="button button-primary full-width" data-buy="${product.id}" ${product.soldOut ? "disabled" : ""}>${product.soldOut ? "Agotado" : "Comprar"}</button>
+          </div>
+        </article>`).join("")}</div></section>` : ""}
       ${band.bio ? `<section class="portal-panel"><h2>Sobre la banda</h2><p class="profile-bio">${esc(band.bio)}</p></section>` : ""}
       ${contestItems || performanceItems ? `<section class="portal-panel"><h2>Trayectoria en GrooveCave</h2><ul class="portal-list">${performanceItems}${contestItems}</ul></section>` : ""}
       <p class="profile-share-msg" aria-live="polite"></p>

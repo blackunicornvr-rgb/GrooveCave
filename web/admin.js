@@ -117,11 +117,32 @@
       row.message ? el("p", { text: row.message }) : null, el("p", { text: fmtDate(row.created_at) }))) : [empty("Sin solicitudes todavía.")]));
   };
 
+  const euros = (cents) => new Intl.NumberFormat("es-ES", { style: "currency", currency: "EUR" }).format((cents || 0) / 100);
+  const renderShop = (shop) => {
+    $("shopStatus").textContent = shop.checkout
+      ? "Pagos con Stripe activos. Paga a cada banda por transferencia y márcalo aquí."
+      : "Stripe no está configurado: los botones «Comprar» usan el enlace externo de cada banda.";
+    $("owedList").replaceChildren(...(shop.owed.length ? shop.owed.map((row) => el("li", { class: "portal-item" },
+      el("header", {}, el("strong", { text: row.name }), el("span", { class: "pill pending", text: euros(row.owed_cents) })),
+      el("p", { text: `${row.orders} pedidos · comisión GrooveCave ${euros(row.commission_cents)} · ${row.contact_email}` }))) : [empty("No se debe nada.")]));
+    $("ordersList").replaceChildren(...(shop.orders.length ? shop.orders.map((order) => el("li", { class: "portal-item" },
+      el("header", {}, el("strong", { text: `#${order.id} · ${order.quantity} × ${order.product} (${order.band})` }), el("span", { class: `pill ${order.payout_status === "paid" ? "approved" : "pending"}`, text: order.payout_status === "paid" ? "Banda pagada" : "Banda por pagar" })),
+      el("p", { text: `${euros(order.amount_cents)} · para la banda ${euros(order.amount_cents - order.commission_cents)} · ${order.status === "shipped" ? `enviado${order.tracking ? ` (${order.tracking})` : ""}` : "sin enviar"} · ${order.buyer_email || ""} · ${fmtDate(order.paid_at)}` }),
+      order.payout_status === "pending" ? el("div", { class: "portal-actions" }, el("button", { type: "button", class: "button button-small button-primary", text: "Marcar pagado a la banda", onclick: act("POST", `orders/${order.id}`, { action: "payout" }, "Pago registrado.") })) : null)) : [empty("Sin pedidos todavía.")]));
+    $("productsAdmin").replaceChildren(...(shop.products.length ? shop.products.map((product) => el("li", { class: "portal-item" },
+      el("header", {}, el("strong", { text: `${product.title} · ${euros(product.price_cents)} (${product.band})` }), el("span", { class: `pill ${product.status === "active" ? "approved" : product.status === "blocked" ? "rejected" : "pending"}`, text: product.status })),
+      product.imageUrl ? el("img", { class: "product-thumb", src: product.imageUrl, alt: "" }) : null,
+      el("div", { class: "portal-actions" }, product.status === "blocked"
+        ? el("button", { type: "button", class: "button button-small button-dark", text: "Desbloquear", onclick: act("POST", `products/${product.id}`, { action: "unblock" }, "Desbloqueado (queda oculto).") })
+        : el("button", { type: "button", class: "button button-small button-dark", text: "Retirar de la tienda", onclick: act("POST", `products/${product.id}`, { action: "block" }, "Producto retirado.") })))) : [empty("Ninguna banda vende nada aún.")]));
+  };
+
   const load = async () => {
-    const [pending, contests, waitlist] = await Promise.all([request("GET", "pending"), request("GET", "contests"), request("GET", "waitlist")]);
+    const [pending, contests, waitlist, shop] = await Promise.all([request("GET", "pending"), request("GET", "contests"), request("GET", "waitlist"), request("GET", "shop")]);
     renderPending(pending);
     renderContests(contests);
     renderWaitlist(waitlist);
+    renderShop(shop);
   };
 
   const login = async (value) => {

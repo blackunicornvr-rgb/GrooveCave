@@ -13,6 +13,9 @@ import { decide, reverifyBand } from "../../_shared/eligibility.js";
 // POST /api/admin/tracks/:id     { action: approve|reject }
 // POST /api/admin/ai-songs/:id   { action: approve|reject }
 // POST /api/admin/entries/:id    { action: withdraw }
+// GET  /api/admin/shop                        → pedidos, lo que se debe a cada banda y productos
+// POST /api/admin/orders/:id     { action: payout }   — marca como pagado a la banda
+// POST /api/admin/products/:id   { action: block|unblock }
 // POST /api/admin/contests       { type, title, genre?, description?, opensAt, closesAt }
 // POST /api/admin/contests/:id/close
 // POST /api/admin/contests/:id/performance { bandId, eventDate?, venue?, videoUrl?, status? }
@@ -98,6 +101,45 @@ const routes = {
       "UPDATE bands SET status = 'approved', key_hash = ?, reviewed_at = COALESCE(reviewed_at, datetime('now')) WHERE id = ?"
     ).bind(await sha256(bandKey), id).run();
     return json({ ok: true, status: "approved", bandKey, contactEmail: band.contact_email });
+  },
+
+  "GET shop": async (env) => {
+    const db = env.GROOVECAVE_DB;
+    const [orders, owed, products] = await Promise.all([
+      db.prepare(`SELECT o.id, o.quantity, o.amount_cents, o.commission_cents, o.currency, o.status, o.payout_status,
+                    o.buyer_name, o.buyer_email, o.paid_at, o.shipped_at, o.tracking, p.title AS product, b.name AS band
+                  FROM orders o JOIN products p ON p.id = o.product_id JOIN bands b ON b.id = o.band_id
+                  WHERE o.status IN ('paid', 'shipped') ORDER BY o.paid_at DESC LIMIT 300`).all(),
+      db.prepare(`SELECT b.id, b.name, b.contact_email, COUNT(*) AS orders, SUM(o.amount_cents - o.commission_cents) AS owed_cents,
+                    SUM(o.commission_cents) AS commission_cents
+                  FROM orders o JOIN bands b ON b.id = o.band_id
+                  WHERE o.status IN ('paid', 'shipped') AND o.payout_status = 'pending' GROUP BY b.id ORDER BY owed_cents DESC`).all(),
+      db.prepare(`SELECT p.id, p.title, p.price_cents, p.status, p.stock, p.image_key, b.name AS band
+                  FROM products p JOIN bands b ON b.id = p.band_id ORDER BY p.created_at DESC LIMIT 300`).all()
+    ]);
+    return json({
+      orders: orders.results,
+      owed: owed.results,
+      products: products.results.map(({ image_key: key, ...p }) => ({ ...p, imageUrl: key ? `/api/images/${key.replace(/^images\//, "")}` : null })),
+      checkout: Boolean(env.STRIPE_SECRET_KEY)
+    });
+  },
+
+  "POST orders/:id": async (env, data, id) => {
+    reviewAction(data, ["payout"]);
+    const result = await env.GROOVECAVE_DB.prepare(
+      "UPDATE orders SET payout_status = 'paid', paid_out_at = datetime('now') WHERE id = ? AND status IN ('paid', 'shipped')"
+    ).bind(id).run();
+    if (!result.meta?.changes) throw new HttpError(404, "Pedido no encontrado o sin pagar.");
+    return json({ ok: true });
+  },
+
+  "POST products/:id": async (env, data, id) => {
+    const action = reviewAction(data, ["block", "unblock"]);
+    const result = await env.GROOVECAVE_DB.prepare("UPDATE products SET status = ?, updated_at = datetime('now') WHERE id = ?")
+      .bind(action === "block" ? "blocked" : "hidden", id).run();
+    if (!result.meta?.changes) throw new HttpError(404, "Producto no encontrado.");
+    return json({ ok: true });
   },
 
   "POST tracks/:id": async (env, data, id) => {

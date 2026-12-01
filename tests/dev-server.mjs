@@ -14,7 +14,11 @@ const routes = [
   [/^\/api\/tracks$/, "tracks/index.js", () => ({})],
   [/^\/api\/audio\/(.+)$/, "audio/[[path]].js", (m) => ({ path: m[1].split("/") })],
   [/^\/api\/band-portal$/, "band-portal/index.js", () => ({})],
-  [/^\/api\/band-portal\/(profile|photo)$/, null, (m) => ({ portal: m[1] })],
+  [/^\/api\/band-portal\/(profile|photo|stats|shop|product-image)$/, null, (m) => ({ portal: m[1] })],
+  [/^\/api\/me(?:\/(.*))?$/, "me/[[path]].js", (m) => ({ path: m[1] ? m[1].split("/") : [] })],
+  [/^\/api\/stats\/play$/, "stats/play.js", () => ({})],
+  [/^\/api\/shop$/, "shop/index.js", () => ({})],
+  [/^\/api\/shop\/(checkout|webhook)$/, null, (m) => ({ shop: m[1] })],
   [/^\/api\/images\/(.+)$/, "images/[[path]].js", (m) => ({ path: m[1].split("/") })],
   [/^\/bandas\/([^/]+)$/, "../bandas/[slug].js", (m) => ({ slug: decodeURIComponent(m[1]) })],
   [/^\/api\/voter$/, "voter.js", () => ({})],
@@ -71,10 +75,11 @@ const callApi = async (request) => {
   for (const [pattern, file, getParams] of routes) {
     const match = pathname.match(pattern);
     if (!match) continue;
-    const mod = await fn(file || (match[1] === "profile" || match[1] === "photo" ? `band-portal/${match[1]}.js` : `contests/[id]/${match[2]}.js`));
+    const params = getParams(match);
+    const mod = await fn(file || (params.portal ? `band-portal/${params.portal}.js` : params.shop ? `shop/${params.shop}.js` : `contests/[id]/${match[2]}.js`));
     const handler = mod[`onRequest${request.method[0]}${request.method.slice(1).toLowerCase()}`];
     if (!handler) return new Response("Method Not Allowed", { status: 405 });
-    return handler({ request, env, params: getParams(match) });
+    return handler({ request, env, params });
   }
   return new Response("Not found", { status: 404 });
 };
@@ -148,6 +153,23 @@ const seed = async (port) => {
   }
   await admin(`contests/${aiClosed.id}/close`, {});
   await admin(`contests/${aiClosed.id}/performance`, { bandId: pending.bands.find((b) => b.name === "Siroco Azul").id, eventDate: "2026-12-12 21:00", venue: "Sala Moon, Valencia" });
+  // Tienda, oyente y estadísticas de ejemplo.
+  const shopCall = (body) => json("/api/band-portal/shop", "POST", { bandKey: keys["Cables Rojos"], ...body });
+  const tee = await shopCall({ action: "create", title: "Camiseta «Cables Rojos»", description: "Algodón orgánico, serigrafía a mano.", price: "20", stock: "25" });
+  await shopCall({ action: "create", title: "Vinilo «Directo en Sevilla»", description: "Edición limitada de 300 copias.", price: "24,90", stock: "0" });
+  if (process.env.SEED_PHOTO) {
+    const form = new FormData();
+    form.set("bandKey", keys["Cables Rojos"]); form.set("productId", String(tee.id));
+    form.set("file", new File([await readFile(process.env.SEED_PHOTO)], "tee.jpg", { type: "image/jpeg" }));
+    await callApi(new Request(`http://localhost:${port}/api/band-portal/product-image`, { method: "POST", body: form, headers: { "CF-Connecting-IP": "6.6.6.7" } }));
+  }
+  for (let d = 0; d < 30; d++) {
+    const day = new Date(Date.now() - d * 86400000).toISOString().slice(0, 10);
+    const trackId = tracks.find((t) => t.band === "Cables Rojos").id;
+    const bandId = pending.bands.find((b) => b.name === "Cables Rojos").id;
+    db.prepare("INSERT INTO stat_daily (day, band_id, track_id, kind, count) VALUES (?, ?, ?, 'play', ?)").run(day, bandId, trackId, 5 + ((d * 7) % 23));
+    db.prepare("INSERT INTO stat_daily (day, band_id, track_id, kind, count) VALUES (?, ?, 0, 'view', ?)").run(day, bandId, 2 + ((d * 5) % 9));
+  }
   console.log("Datos de ejemplo cargados. Clave de banda (Cables Rojos):", keys["Cables Rojos"]);
 };
 

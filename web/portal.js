@@ -92,6 +92,85 @@
     form.elements.websiteUrl.value = band.website_url || "";
   };
 
+  const euros = (cents) => new Intl.NumberFormat("es-ES", { style: "currency", currency: "EUR" }).format(cents / 100);
+
+  const renderStats = async () => {
+    const stats = await postJson("/api/band-portal/stats", { bandKey });
+    const card = (value, label) => el("div", { class: "stat-card" }, el("strong", { text: Number(value).toLocaleString("es-ES") }), el("span", { text: label }));
+    $("statCards").replaceChildren(
+      card(stats.totals.plays30d, "escuchas (30 días)"),
+      card(stats.totals.views30d, "visitas al perfil (30 días)"),
+      card(stats.totals.followers, "seguidores en GrooveCave"),
+      el("div", { class: "stat-card" }, el("strong", { text: euros(stats.sales.earningsCents) }), el("span", { text: `ventas para la banda (${stats.sales.units} uds.)` })));
+    const max = Math.max(1, ...stats.series.map((d) => d.plays));
+    $("statChart").replaceChildren(...stats.series.map((d) => el("span", {
+      class: "stat-bar", style: `height:${Math.max(2, Math.round((d.plays / max) * 100))}%`,
+      title: `${new Date(`${d.day}T12:00:00Z`).toLocaleDateString("es-ES", { day: "numeric", month: "short" })}: ${d.plays} escuchas · ${d.views} visitas`
+    })));
+    $("statChart").setAttribute("aria-label", `Escuchas por día en los últimos 30 días: ${stats.totals.plays30d} en total`);
+    $("statTracks").replaceChildren(...(stats.tracks.length ? stats.tracks.map((t) => el("tr", {},
+      el("td", { text: t.title }), el("td", { text: t.plays_30d }), el("td", { text: t.plays_total }), el("td", { text: t.favorites })))
+      : [el("tr", {}, el("td", { colspan: "4", text: "Sube tu primera canción para empezar a ver datos." }))]));
+  };
+
+  const productForm = () => $("productForm");
+  const resetProductForm = () => {
+    productForm().reset();
+    productForm().elements.productId.value = "";
+    $("productSubmit").textContent = "Añadir producto";
+    $("productCancel").hidden = true;
+  };
+
+  const renderShop = async () => {
+    const shop = await postJson("/api/band-portal/shop", { bandKey, action: "list" });
+    $("shopInfo").textContent = shop.checkout
+      ? `Los pagos se cobran con tarjeta en GrooveCave. Recibís el ${100 - shop.commissionPercent}% de cada venta (comisión del ${shop.commissionPercent}%) y enviáis vosotros el pedido.`
+      : "El pago con tarjeta se activará pronto. Mientras tanto, añade un enlace de compra externo (Bandcamp, tu web…) y el botón «Comprar» llevará allí.";
+    $("productList").replaceChildren(...(shop.products.length ? shop.products.map((product) => {
+      const photo = el("input", { type: "file", accept: "image/jpeg,image/png,image/webp", "aria-label": `Foto de ${product.title}` });
+      photo.addEventListener("change", async () => {
+        const data = new FormData();
+        data.set("bandKey", bandKey); data.set("productId", product.id); data.set("file", photo.files[0]);
+        const response = await fetch("/api/band-portal/product-image", { method: "POST", body: data });
+        const result = await response.json().catch(() => ({}));
+        $("productMessage").textContent = response.ok ? "Foto actualizada." : result.error || "No se pudo subir la foto.";
+        renderShop();
+      });
+      const statusLabel = { active: ["approved", "A la venta"], hidden: ["pending", "Oculto"], blocked: ["rejected", "Retirado por GrooveCave"] }[product.status];
+      return el("li", { class: "portal-item product-item" },
+        product.imageUrl ? el("img", { class: "product-thumb", src: product.imageUrl, alt: "" }) : el("span", { class: "product-thumb shop-card-empty", text: "👕" }),
+        el("div", {},
+          el("header", {}, el("strong", { text: `${product.title} · ${euros(product.price_cents)}` }), el("span", { class: `pill ${statusLabel[0]}`, text: statusLabel[1] })),
+          el("p", { text: product.stock === null ? "Stock sin límite" : product.stock === 0 ? "Agotado (stock 0)" : `Stock: ${product.stock}` }),
+          product.status !== "blocked" ? el("div", { class: "portal-actions" },
+            el("label", { class: "button button-small button-dark file-button" }, "Foto", photo),
+            el("button", { type: "button", class: "button button-small button-dark", text: "Editar", onclick: () => {
+              const f = productForm().elements;
+              f.productId.value = product.id; f.title.value = product.title; f.description.value = product.description || "";
+              f.price.value = (product.price_cents / 100).toString().replace(".", ","); f.stock.value = product.stock ?? ""; f.externalUrl.value = product.external_url || "";
+              $("productSubmit").textContent = "Guardar cambios"; $("productCancel").hidden = false;
+              productForm().scrollIntoView({ behavior: "smooth" });
+            } }),
+            el("button", { type: "button", class: "button button-small button-dark", text: product.status === "active" ? "Ocultar" : "Poner a la venta", onclick: async () => {
+              await postJson("/api/band-portal/shop", { bandKey, action: "status", productId: product.id, status: product.status === "active" ? "hidden" : "active" });
+              renderShop();
+            } })) : null));
+    }) : [el("li", { class: "arena-empty", text: "Aún no vendes nada. Añade tu primer producto." })]));
+
+    $("orderList").replaceChildren(...(shop.orders.length ? shop.orders.map((order) => {
+      const a = order.shipping_address || {};
+      const tracking = el("input", { type: "text", maxlength: "200", placeholder: "Nº de seguimiento (opcional)", value: order.tracking || "", "aria-label": "Número de seguimiento" });
+      return el("li", { class: "portal-item" },
+        el("header", {}, el("strong", { text: `${order.quantity} × ${order.product}` }), el("span", { class: `pill ${order.status === "shipped" ? "approved" : "pending"}`, text: order.status === "shipped" ? "Enviado" : "Pendiente de envío" })),
+        el("p", { text: `${order.buyer_name || ""} · ${[a.line1, a.line2, a.postal_code, a.city, a.state, a.country].filter(Boolean).join(", ")}${a.phone ? ` · ☎ ${a.phone}` : ""}` }),
+        el("p", { text: `Para la banda: ${euros(order.amount_cents - order.commission_cents)} · ${order.payout_status === "paid" ? "ya pagado por GrooveCave" : "pendiente de pago por GrooveCave"}` }),
+        el("div", { class: "portal-actions" }, tracking, el("button", { type: "button", class: "button button-small button-primary", text: order.status === "shipped" ? "Actualizar" : "Marcar como enviado", onclick: async () => {
+          await postJson("/api/band-portal/shop", { bandKey, action: "ship", orderId: order.id, tracking: tracking.value });
+          renderShop();
+        } })));
+    }) : [el("li", { class: "arena-empty", text: "Todavía no hay pedidos." })]));
+  };
+
   const refresh = async () => {
     me = await postJson("/api/band-portal", { bandKey });
     $("bandName").textContent = me.band.name;
@@ -100,7 +179,7 @@
     if (genreSelect && !genreSelect.dataset.touched) genreSelect.value = me.band.genre;
     renderTracks();
     renderProfile();
-    await Promise.all([renderBandMonth(), renderAiWinners()]).catch((error) => console.error(error));
+    await Promise.all([renderBandMonth(), renderAiWinners(), renderStats(), renderShop()]).catch((error) => console.error(error));
   };
 
   const login = async (key) => {
@@ -190,6 +269,22 @@
     } finally {
       button.disabled = false;
       button.textContent = "Subir foto";
+    }
+  });
+
+  $("productCancel").addEventListener("click", resetProductForm);
+  $("productForm").addEventListener("submit", async (event) => {
+    event.preventDefault();
+    const form = event.target;
+    if (!form.reportValidity()) return;
+    const data = Object.fromEntries(new FormData(form));
+    try {
+      await postJson("/api/band-portal/shop", { bandKey, action: data.productId ? "update" : "create", ...data });
+      $("productMessage").textContent = data.productId ? "Producto actualizado." : "Producto añadido. Súbele una foto.";
+      resetProductForm();
+      renderShop();
+    } catch (error) {
+      $("productMessage").textContent = error.message;
     }
   });
 

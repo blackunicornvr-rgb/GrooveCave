@@ -23,6 +23,15 @@ import * as perform from "../web/functions/api/contests/[id]/perform.js";
 import * as admin from "../web/functions/api/admin/[[path]].js";
 import * as waitlist from "../web/functions/api/waitlist.js";
 import { majorLabelOf } from "../web/functions/_shared/eligibility.js";
+import * as me from "../web/functions/api/me/[[path]].js";
+import * as statsPlay from "../web/functions/api/stats/play.js";
+import * as portalStats from "../web/functions/api/band-portal/stats.js";
+import * as portalShop from "../web/functions/api/band-portal/shop.js";
+import * as productImage from "../web/functions/api/band-portal/product-image.js";
+import * as shop from "../web/functions/api/shop/index.js";
+import * as checkout from "../web/functions/api/shop/checkout.js";
+import * as webhook from "../web/functions/api/shop/webhook.js";
+import { hmac } from "../web/functions/_shared/lib.js";
 
 // --- Simuladores ----------------------------------------------------------
 
@@ -30,7 +39,7 @@ let spotifyFollowersMock = null;
 // Deezer simulado: artistas por id ({ name, nb_fan, albums: [{ id, release_date, label }] }).
 let deezerArtists = {};
 let deezerDown = false;
-globalThis.fetch = async (url) => {
+globalThis.fetch = async function (url) {
   const target = String(url);
   if (target.includes("turnstile")) return Response.json({ success: true, hostname: "groovecave.test" });
   if (target.includes("accounts.spotify.com")) return Response.json({ access_token: "x" });
@@ -52,8 +61,13 @@ globalThis.fetch = async (url) => {
       return Response.json({ id: Number(m[1]), label: album?.label });
     }
   }
+  if (target.includes("api.stripe.com/v1/checkout/sessions")) {
+    stripeCalls.push(Object.fromEntries(new URLSearchParams(String(arguments[1]?.body))));
+    return Response.json({ id: `cs_test_${stripeCalls.length}`, url: `https://checkout.stripe.com/c/pay/cs_test_${stripeCalls.length}` });
+  }
   throw new Error(`fetch inesperado: ${target}`);
 };
+const stripeCalls = [];
 
 const ADMIN = "admin-token-de-pruebas-suficientemente-largo";
 const makeEnv = (extra = {}) => ({
@@ -515,4 +529,211 @@ test("perfil de banda: editar, foto, página pública e historial", async () => 
   await adminCall(env, "POST", ["bands", String(band.bandId)], { action: "reject" });
   assert.equal((await call(profilePage.onRequestGet, env, { params: { slug: "luna-verde" } })).status, 404);
   assert.equal((await call(images.onRequestGet, env, { params: { path: api.data.band.photoUrl.replace("/api/images/", "").split("/") } })).status, 404);
+});
+
+// --- Cuentas de oyente, estadísticas y tienda ----------------------------
+
+const meCall = (env, method, segments, body, cookie, ip) => call(me[method === "GET" ? "onRequestGet" : "onRequestPost"], env, {
+  method, body, params: { path: segments }, headers: cookie ? { Cookie: cookie } : {}, ip
+});
+const cookieOf = (res) => (res.headers.get("Set-Cookie") || "").split(";")[0];
+
+test("cuentas: registro, login, sesión, cierre y borrado", async () => {
+  const env = makeEnv();
+  const reg = await meCall(env, "POST", ["register"], { email: "Ana@Ex.com", password: "secreta123", displayName: "Ana", consent: true, turnstileToken: "ok" });
+  assert.equal(reg.status, 201, JSON.stringify(reg.data));
+  const cookie = cookieOf(reg);
+  assert.match(cookie, /^gc_session=[a-f0-9]{64}$/);
+  assert.match(reg.headers.get("Set-Cookie"), /HttpOnly; Secure; SameSite=Lax/);
+  const row = env.GROOVECAVE_DB.db.prepare("SELECT password_hash FROM listeners").get();
+  assert.notEqual(row.password_hash, "secreta123");
+
+  assert.equal((await meCall(env, "POST", ["register"], { email: "ana@ex.com", password: "otra12345", displayName: "Ana 2", consent: true, turnstileToken: "ok" })).status, 409);
+  assert.equal((await meCall(env, "POST", ["register"], { email: "b@ex.com", password: "corta", displayName: "B", consent: true, turnstileToken: "ok" })).status, 400);
+
+  const who = await meCall(env, "GET", [], undefined, cookie);
+  assert.equal(who.data.listener.displayName, "Ana");
+  assert.equal((await meCall(env, "GET", [])).data.listener, null);
+
+  assert.equal((await meCall(env, "POST", ["login"], { email: "ana@ex.com", password: "mala-clave" })).status, 401);
+  assert.equal((await meCall(env, "POST", ["login"], { email: "nadie@ex.com", password: "mala-clave" })).status, 401);
+  const login = await meCall(env, "POST", ["login"], { email: "ANA@ex.com", password: "secreta123" });
+  assert.equal(login.status, 200);
+  const cookie2 = cookieOf(login);
+
+  await meCall(env, "POST", ["logout"], {}, cookie2);
+  assert.equal((await meCall(env, "GET", [], undefined, cookie2)).data.listener, null, "la sesión cerrada ya no vale");
+  assert.equal((await meCall(env, "GET", [], undefined, cookie)).data.listener.displayName, "Ana", "la otra sesión sigue");
+
+  assert.equal((await meCall(env, "POST", ["delete"], { password: "mala" }, cookie)).status, 401);
+  assert.equal((await meCall(env, "POST", ["delete"], { password: "secreta123" }, cookie)).status, 200);
+  assert.equal(env.GROOVECAVE_DB.db.prepare("SELECT COUNT(*) AS n FROM listeners").get().n, 0);
+  assert.equal(env.GROOVECAVE_DB.db.prepare("SELECT COUNT(*) AS n FROM listener_sessions").get().n, 0);
+});
+
+test("cuentas: favoritos, seguir bandas, listas y biblioteca", async () => {
+  const env = makeEnv();
+  const band = await approvedBandWithTrack(env, "Faro Norte", "Indie Rock");
+  const cookie = cookieOf(await meCall(env, "POST", ["register"], { email: "o@ex.com", password: "secreta123", displayName: "Oyente", consent: true, turnstileToken: "ok" }));
+
+  assert.equal((await meCall(env, "POST", ["favorite"], { trackId: band.trackId, on: true })).status, 401, "sin sesión no se guarda");
+  assert.equal((await meCall(env, "POST", ["favorite"], { trackId: band.trackId, on: true }, cookie)).status, 200);
+  assert.equal((await meCall(env, "POST", ["favorite"], { trackId: 999, on: true }, cookie)).status, 404);
+  const follow = await meCall(env, "POST", ["follow"], { bandId: band.bandId, on: true }, cookie);
+  assert.equal(follow.data.followers, 1);
+
+  const created = await meCall(env, "POST", ["playlists"], { title: "Para correr", trackId: band.trackId }, cookie);
+  assert.equal(created.status, 201);
+  const pid = String(created.data.id);
+  await meCall(env, "POST", ["playlists", pid], { action: "rename", title: "Para entrenar" }, cookie);
+
+  const summary = await meCall(env, "GET", [], undefined, cookie);
+  assert.deepEqual(summary.data.favorites, [band.trackId]);
+  assert.deepEqual(summary.data.follows, [band.bandId]);
+  assert.deepEqual(summary.data.playlists[0].tracks, [band.trackId]);
+  assert.equal(summary.data.playlists[0].title, "Para entrenar");
+
+  const library = await meCall(env, "GET", ["library"], undefined, cookie);
+  assert.equal(library.data.favorites[0].band, "Faro Norte");
+  assert.match(library.data.favorites[0].audioUrl, /^\/api\/audio\//);
+  assert.equal(library.data.follows[0].slug, "faro-norte");
+  assert.equal(library.data.playlists[0].tracks.length, 1);
+
+  // Otra cuenta no puede tocar la lista ajena.
+  const other = cookieOf(await meCall(env, "POST", ["register"], { email: "x@ex.com", password: "secreta123", displayName: "X", consent: true, turnstileToken: "ok" }));
+  assert.equal((await meCall(env, "POST", ["playlists", pid], { action: "delete" }, other)).status, 404);
+
+  await meCall(env, "POST", ["playlists", pid], { action: "remove", trackId: band.trackId }, cookie);
+  await meCall(env, "POST", ["playlists", pid], { action: "delete" }, cookie);
+  assert.equal((await meCall(env, "GET", [], undefined, cookie)).data.playlists.length, 0);
+});
+
+test("cuentas: votar con cuenta sin Turnstile y un solo voto por cuenta", async () => {
+  const env = makeEnv();
+  const band = await approvedBandWithTrack(env, "Voto Firme", "Soul");
+  const created = await adminCall(env, "POST", ["contests"], { type: "band_month", title: "Mes", opensAt: "2020-01-01", closesAt: "2099-01-01" });
+  const id = String(created.data.id);
+  await call(enter.onRequestPost, env, { method: "POST", params: { id }, body: { bandKey: band.bandKey, trackId: band.trackId } });
+  const { data } = await call(contest.onRequestGet, env, { params: { id } });
+  const cookie = cookieOf(await meCall(env, "POST", ["register"], { email: "v@ex.com", password: "secreta123", displayName: "V", consent: true, turnstileToken: "ok" }));
+  const entryId = data.entries[0].id;
+  // Desde dos IP distintas, la misma cuenta sigue siendo un solo votante.
+  const v1 = await call(vote.onRequestPost, env, { method: "POST", params: { id }, headers: { Cookie: cookie }, body: { entryId, score: 5 }, ip: "1.1.1.1" });
+  assert.equal(v1.status, 200, JSON.stringify(v1.data));
+  const v2 = await call(vote.onRequestPost, env, { method: "POST", params: { id }, headers: { Cookie: cookie }, body: { entryId, score: 3 }, ip: "2.2.2.2" });
+  assert.equal(v2.data.votes, 1);
+  assert.equal(v2.data.average, 3);
+  assert.equal((await call(voterApi.onRequestGet, env, { headers: { Cookie: cookie } })).data.active, true);
+});
+
+test("estadísticas: escuchas y visitas deduplicadas por persona y día", async () => {
+  const env = makeEnv();
+  const band = await approvedBandWithTrack(env, "Ruido Blanco", "Rock");
+  const listen = (ip, ua = "Firefox") => call(statsPlay.onRequestPost, env, { method: "POST", body: { trackId: band.trackId }, ip, headers: { "User-Agent": ua } });
+  assert.equal((await listen("5.5.5.1")).data.counted, true);
+  assert.equal((await listen("5.5.5.1")).data.counted, false, "misma persona, mismo día");
+  assert.equal((await listen("5.5.5.2")).data.counted, true);
+  assert.equal((await call(statsPlay.onRequestPost, env, { method: "POST", body: { trackId: 999 } })).status, 404);
+
+  await call(profilePage.onRequestGet, env, { params: { slug: "ruido-blanco" }, ip: "6.6.6.1", headers: { "User-Agent": "Safari" } });
+  await call(profilePage.onRequestGet, env, { params: { slug: "ruido-blanco" }, ip: "6.6.6.1", headers: { "User-Agent": "Safari" } });
+  await call(profilePage.onRequestGet, env, { params: { slug: "ruido-blanco" }, ip: "6.6.6.2", headers: { "User-Agent": "WhatsApp/2.0" } });
+
+  const cookie = cookieOf(await meCall(env, "POST", ["register"], { email: "f@ex.com", password: "secreta123", displayName: "F", consent: true, turnstileToken: "ok" }));
+  await meCall(env, "POST", ["favorite"], { trackId: band.trackId, on: true }, cookie);
+  await meCall(env, "POST", ["follow"], { bandId: band.bandId, on: true }, cookie);
+
+  const stats = await call(portalStats.onRequestPost, env, { method: "POST", body: { bandKey: band.bandKey } });
+  assert.equal(stats.status, 200, JSON.stringify(stats.data));
+  assert.equal(stats.data.totals.plays30d, 2);
+  assert.equal(stats.data.totals.views30d, 1, "la visita repetida y el bot de WhatsApp no cuentan");
+  assert.equal(stats.data.totals.followers, 1);
+  assert.equal(stats.data.series.length, 30);
+  assert.equal(stats.data.series.at(-1).plays, 2);
+  assert.equal(stats.data.tracks[0].plays_total, 2);
+  assert.equal(stats.data.tracks[0].favorites, 1);
+});
+
+test("tienda: productos, compra con Stripe, webhook firmado, envío y pago a la banda", async () => {
+  const env = makeEnv({ STRIPE_SECRET_KEY: "sk_test_x", STRIPE_WEBHOOK_SECRET: "whsec_test", COMMISSION_PERCENT: "10" });
+  const band = await approvedBandWithTrack(env, "Merch Total", "Funk");
+  const shopCall = (body) => call(portalShop.onRequestPost, env, { method: "POST", body: { bandKey: band.bandKey, ...body } });
+
+  assert.equal((await shopCall({ action: "create", title: "Camiseta", price: "0,50" })).status, 400, "precio mínimo 1 €");
+  const created = await shopCall({ action: "create", title: "Camiseta Groove", description: "Algodón orgánico", price: "20,00", stock: "2" });
+  assert.equal(created.status, 201, JSON.stringify(created.data));
+  const productId = created.data.id;
+
+  const img = new FormData();
+  img.set("bandKey", band.bandKey); img.set("productId", String(productId)); img.set("file", new File([PNG], "c.png", { type: "image/png" }));
+  const uploaded = await call(productImage.onRequestPost, env, { method: "POST", form: img });
+  assert.equal(uploaded.status, 201);
+  assert.equal((await call(images.onRequestGet, env, { params: { path: uploaded.data.imageUrl.replace("/api/images/", "").split("/") } })).status, 200);
+
+  const listing = await call(shop.onRequestGet, env, { path: "/api/shop?band=merch-total" });
+  assert.equal(listing.data.products.length, 1);
+  assert.equal(listing.data.products[0].price_cents, 2000);
+  assert.equal(listing.data.checkout, true);
+
+  assert.equal((await call(checkout.onRequestPost, env, { method: "POST", body: { productId, quantity: 3 } })).status, 409, "no hay stock para 3");
+  const buy = await call(checkout.onRequestPost, env, { method: "POST", body: { productId, quantity: 2 } });
+  assert.equal(buy.status, 200, JSON.stringify(buy.data));
+  assert.match(buy.data.url, /^https:\/\/checkout\.stripe\.com\//);
+  const sent = stripeCalls.at(-1);
+  assert.equal(sent["line_items[0][price_data][unit_amount]"], "2000");
+  assert.equal(sent["line_items[0][quantity]"], "2");
+  assert.equal(sent["shipping_address_collection[allowed_countries][0]"], "ES");
+  const sessionId = `cs_test_${stripeCalls.length}`;
+
+  const event = JSON.stringify({ type: "checkout.session.completed", data: { object: {
+    id: sessionId, payment_status: "paid", customer_details: { email: "comprador@ex.com", name: "Luis", phone: "+34600000000" },
+    collected_information: { shipping_details: { name: "Luis Pérez", address: { line1: "Calle Feria 1", city: "Sevilla", postal_code: "41003", country: "ES" } } }
+  } } });
+  const t = Math.floor(Date.now() / 1000);
+  const goodSig = `t=${t},v1=${await hmac("whsec_test", `${t}.${event}`)}`;
+  const send = (sig, body = event) => webhook.onRequestPost({ env, params: {}, request: new Request("https://groovecave.test/api/shop/webhook", { method: "POST", body, headers: { "Stripe-Signature": sig } }) });
+  assert.equal((await send(`t=${t},v1=${"0".repeat(64)}`)).status, 400, "firma falsa");
+  assert.equal((await send(`t=${t - 3600},v1=${await hmac("whsec_test", `${t - 3600}.${event}`)}`)).status, 400, "firma caducada");
+  assert.equal((await send(goodSig)).status, 200);
+  assert.equal((await send(goodSig)).status, 200, "Stripe puede reenviar: no duplica");
+
+  const order = env.GROOVECAVE_DB.db.prepare("SELECT * FROM orders").get();
+  assert.equal(order.status, "paid");
+  assert.equal(order.amount_cents, 4000);
+  assert.equal(order.commission_cents, 400);
+  assert.equal(env.GROOVECAVE_DB.db.prepare("SELECT stock FROM products").get().stock, 0);
+  assert.equal((await call(shop.onRequestGet, env, {})).data.products[0].soldOut, true);
+
+  const bandView = await shopCall({ action: "list" });
+  assert.equal(bandView.data.orders[0].shipping_address.city, "Sevilla");
+  assert.equal(bandView.data.orders[0].buyer_name, "Luis Pérez");
+  assert.equal((await shopCall({ action: "ship", orderId: order.id, tracking: "CORREOS123" })).status, 200);
+
+  const adminShop = await adminCall(env, "GET", ["shop"]);
+  assert.equal(adminShop.data.owed[0].owed_cents, 3600);
+  await adminCall(env, "POST", ["orders", String(order.id)], { action: "payout" });
+  assert.equal((await adminCall(env, "GET", ["shop"])).data.owed.length, 0);
+
+  const stats = await call(portalStats.onRequestPost, env, { method: "POST", body: { bandKey: band.bandKey } });
+  assert.equal(stats.data.sales.earningsCents, 3600);
+
+  // El admin puede retirar un producto y la banda no puede volver a ponerlo a la venta.
+  await adminCall(env, "POST", ["products", String(productId)], { action: "block" });
+  assert.equal((await shopCall({ action: "status", productId, status: "active" })).status, 403);
+  assert.equal((await call(shop.onRequestGet, env, {})).data.products.length, 0);
+});
+
+test("tienda: sin Stripe usa el enlace externo de la banda", async () => {
+  const env = makeEnv();
+  const band = await approvedBandWithTrack(env, "Enlace Fuera", "Folk");
+  const shopCall = (body) => call(portalShop.onRequestPost, env, { method: "POST", body: { bandKey: band.bandKey, ...body } });
+  const withLink = await shopCall({ action: "create", title: "Vinilo", price: "25", externalUrl: "https://enlacefuera.bandcamp.com/merch" });
+  const without = await shopCall({ action: "create", title: "Chapas", price: "3" });
+  const a = await call(checkout.onRequestPost, env, { method: "POST", body: { productId: withLink.data.id } });
+  assert.equal(a.data.external, true);
+  assert.equal(a.data.url, "https://enlacefuera.bandcamp.com/merch");
+  assert.equal((await call(checkout.onRequestPost, env, { method: "POST", body: { productId: without.data.id } })).status, 503);
+  // Otra banda no puede editar productos ajenos.
+  const other = await approvedBandWithTrack(env, "Otra Banda", "Folk");
+  assert.equal((await call(portalShop.onRequestPost, env, { method: "POST", body: { bandKey: other.bandKey, action: "update", productId: without.data.id, title: "Hack", price: "1" } })).status, 404);
 });

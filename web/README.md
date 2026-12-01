@@ -54,7 +54,15 @@ Además de lo anterior, la plataforma completa necesita:
 
 Puedes generar valores aleatorios con `openssl rand -hex 32`.
 
-**Base de datos:** ejecuta en orden `db/migrations/0002_plataforma.sql` `db/migrations/0003_perfiles_banda.sql` y `db/migrations/0004_criterio_independientes.sql` en la consola de D1 (es aditiva; `db/schema.sql` contiene el esquema completo para bases nuevas).
+**Tienda (opcional, para cobrar con tarjeta):**
+
+- `STRIPE_SECRET_KEY` (secret): clave secreta de tu cuenta de Stripe (`sk_live_…`, o `sk_test_…` para pruebas).
+- `STRIPE_WEBHOOK_SECRET` (secret): en Stripe → Developers → Webhooks, crea un endpoint `https://<tu-dominio>/api/shop/webhook` con los eventos `checkout.session.completed` y `checkout.session.expired`, y copia su «Signing secret» (`whsec_…`).
+- `COMMISSION_PERCENT` (texto, opcional): comisión de GrooveCave por venta. Por defecto es el 10%.
+
+Sin Stripe, el botón «Comprar» lleva al enlace de compra externo que ponga cada banda (Bandcamp, su web…).
+
+**Base de datos:** ejecuta en orden `db/migrations/0002_plataforma.sql` `db/migrations/0003_perfiles_banda.sql`, `db/migrations/0004_criterio_independientes.sql` y `db/migrations/0005_tienda_oyentes_estadisticas.sql` en la consola de D1 (es aditiva; `db/schema.sql` contiene el esquema completo para bases nuevas).
 
 ## 6. Comprobar el despliegue
 
@@ -109,3 +117,9 @@ node tests/dev-server.mjs --seed      # web + API en http://localhost:8788 con d
 ```
 
 El servidor local simula D1, R2, Turnstile y Spotify. El token de admin local se muestra al arrancar.
+
+## Cuentas de oyente, tienda y estadísticas
+
+- **Cuentas de oyente** (`/cuenta.html`): registro con email y contraseña (PBKDF2, sesión con cookie HttpOnly de 30 días). Permiten guardar favoritos (♡), seguir bandas, crear listas y votar en los concursos sin repetir la comprobación anti-spam: cada cuenta vale un solo voto por entrada. El oyente puede borrar su cuenta y todos sus datos.
+- **Tienda** (`/tienda.html` y en cada perfil de banda): cada banda gestiona sus productos desde su portal (precio, stock, foto, enlace externo). Con Stripe, GrooveCave cobra, guarda la dirección de envío y la banda ve el pedido en su portal para enviarlo. En el panel de administración ves lo que debes a cada banda (venta menos comisión) y lo marcas como pagado.
+- **Estadísticas** (portal de banda): escuchas (cuentan a partir de 30 segundos, una por persona, canción y día), visitas al perfil (sin contar bots de redes sociales), seguidores en GrooveCave, favoritos por canción y ventas. Se guardan agregadas por día, sin datos personales.

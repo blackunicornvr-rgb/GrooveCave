@@ -308,6 +308,18 @@
   const toggleFavorite = () => {
     if (index < 0) return;
     const id = TRACKS[index].id;
+    // Canciones reales con una cuenta iniciada: el favorito se guarda en la cuenta.
+    const realId = String(id).startsWith("api-") ? Number(String(id).slice(4)) : null;
+    if (realId && window.GrooveListener?.me) {
+      const on = !favorites.has(id);
+      window.GrooveListener.setFavorite(realId, on).then((saved) => {
+        if (!saved) return;
+        if (on) favorites.add(id); else favorites.delete(id);
+        syncFavorite();
+        renderCards();
+      }).catch((error) => announce(error.message, true));
+      return;
+    }
     if (favorites.has(id)) favorites.delete(id);
     else favorites.add(id);
     try {
@@ -454,6 +466,19 @@
   renderCards();
   renderQueue();
   syncModes();
+  // Escuchas para las estadísticas de las bandas y favoritos de la cuenta.
+  if (window.GrooveListener) {
+    window.GrooveListener.trackPlays(audio, () => {
+      const id = index >= 0 ? String(TRACKS[index].id) : "";
+      return id.startsWith("api-") ? Number(id.slice(4)) : null;
+    });
+    window.GrooveListener.onChange((me) => {
+      if (!me) return;
+      me.favorites.forEach((trackId) => favorites.add(`api-${trackId}`));
+      syncFavorite();
+      renderCards();
+    });
+  }
   const restoreSaved = () => {
     const savedIndex = TRACKS.findIndex((track) => track.id === saved.trackId);
     if (savedIndex >= 0 && index < 0) load(savedIndex, false, { restore: true });

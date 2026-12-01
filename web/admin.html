@@ -8,6 +8,7 @@
     <link rel="stylesheet" href="styles.css" />
     <link rel="stylesheet" href="contest.css" />
     <link rel="stylesheet" href="app.css" />
+    <link rel="stylesheet" href="listener.css" />
   </head>
   <body>
     <header class="topbar"><div class="container nav"><a class="brand" href="index.html"><span class="brand-mark">🦇</span><span>GrooveCave · Admin</span></a><button class="button button-small button-dark" type="button" id="adminLogout" hidden>Salir</button></div></header>
@@ -30,6 +31,12 @@
           <form class="waitlist-form" id="contestForm"><label>Tipo<select name="type" required><option value="band_month">Banda del Mes</option><option value="ai_song">Canción IA por género</option></select></label><label>Título<input name="title" maxlength="120" required placeholder="Banda del Mes · Enero 2027" /></label><label>Género (obligatorio para concursos IA)<select name="genre" data-genres><option value="">—</option></select></label><label>Descripción / bases<textarea name="description" rows="3" maxlength="2000"></textarea></label><label>Apertura de votaciones (tu hora local)<input type="datetime-local" name="opensAt" required /></label><label>Cierre (tu hora local)<input type="datetime-local" name="closesAt" required /></label><button class="button button-primary full-width" type="submit">Crear concurso</button></form>
         </section>
         <section class="portal-panel"><h2>Concursos</h2><ul class="portal-list" id="contestList"></ul></section>
+        <section class="portal-panel"><h2>Tienda</h2>
+          <p class="arena-note" id="shopStatus"></p>
+          <h3 class="subhead">Pendiente de pagar a las bandas</h3><ul class="portal-list" id="owedList"></ul>
+          <h3 class="subhead">Pedidos</h3><ul class="portal-list" id="ordersList"></ul>
+          <h3 class="subhead">Productos</h3><ul class="portal-list" id="productsAdmin"></ul>
+        </section>
         <section class="portal-panel"><h2>Lista de espera</h2><ul class="portal-list" id="waitlist"></ul></section>
       </div>
     </div></main>

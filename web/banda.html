@@ -11,6 +11,7 @@
     <link rel="stylesheet" href="styles.css" />
     <link rel="stylesheet" href="contest.css" />
     <link rel="stylesheet" href="app.css" />
+    <link rel="stylesheet" href="listener.css" />
   </head>
   <body>
     <header class="topbar"><div class="container nav"><a class="brand" href="index.html"><span class="brand-mark">🦇</span><span>GrooveCave</span></a><a class="button button-small button-dark" href="index.html#bandas">Volver</a></div></header>
@@ -25,6 +26,19 @@
       </section>
       <div id="bandArea" hidden>
         <section class="portal-panel"><h2 id="bandName"></h2><p id="bandMeta"></p><button class="button button-small button-dark" type="button" id="logout">Salir</button></section>
+        <section class="portal-panel" id="statsPanel"><h2>Estadísticas</h2>
+          <div class="stat-cards" id="statCards"></div>
+          <div class="stat-chart-wrap"><p class="arena-note">Escuchas por día · últimos 30 días</p><div class="stat-chart" id="statChart" role="img" aria-label="Gráfica de escuchas por día"></div></div>
+          <table class="stat-table"><thead><tr><th>Canción</th><th>Escuchas 30 días</th><th>Total</th><th>♥</th></tr></thead><tbody id="statTracks"></tbody></table>
+          <p class="arena-note">Una escucha cuenta cuando alguien oye al menos 30 segundos (una vez por persona, canción y día).</p>
+        </section>
+        <section class="portal-panel" id="shopPanel"><h2>Tienda</h2>
+          <p class="arena-note" id="shopInfo"></p>
+          <form id="productForm" class="waitlist-form product-form"><input type="hidden" name="productId" /><label>Producto<input name="title" maxlength="100" placeholder="Camiseta «Directo en Triana»" required /></label><label>Descripción<textarea name="description" rows="2" maxlength="1000" placeholder="Tallas, material, edición limitada…"></textarea></label><div class="form-row"><label>Precio (€)<input name="price" inputmode="decimal" placeholder="20" required /></label><label>Stock (vacío = sin límite)<input name="stock" type="number" min="0" /></label></div><label>Enlace de compra externo (opcional)<input type="url" name="externalUrl" maxlength="500" placeholder="https://…bandcamp.com/merch" /></label><div class="portal-actions"><button class="button button-primary" type="submit" id="productSubmit">Añadir producto</button><button class="button button-dark" type="button" id="productCancel" hidden>Cancelar edición</button></div><p class="form-message" id="productMessage" aria-live="polite"></p></form>
+          <ul class="portal-list" id="productList"></ul>
+          <h3 class="subhead">Pedidos</h3>
+          <ul class="portal-list" id="orderList"></ul>
+        </section>
         <section class="portal-panel" id="profilePanel"><h2>Tu perfil público</h2>
           <p>Así te ven los oyentes: <a class="inline-link" id="profileLink" href="#" target="_blank" rel="noopener">abrir mi perfil</a>. Comparte ese enlace en tus redes.</p>
           <div class="portal-grid">
