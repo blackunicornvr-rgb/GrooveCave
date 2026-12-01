@@ -48,7 +48,7 @@
         </section>
         <div class="portal-grid">
           <section class="portal-panel"><h2>Sube una canción</h2>
-            <form id="trackUpload" class="waitlist-form" enctype="multipart/form-data"><label>Título<input type="text" name="title" maxlength="120" required /></label><label>Género<select name="genre" data-genres required></select></label><label>Archivo de audio (máx. 25 MB)<input type="file" name="file" accept="audio/*" required /></label><label class="consent"><input type="checkbox" name="rights" required />Confirmo que la banda tiene todos los derechos de esta grabación y autoriza su reproducción en GrooveCave.</label><button class="button button-primary full-width" type="submit">Subir canción</button><p class="form-message" id="uploadMessage" aria-live="polite"></p></form>
+            <form id="trackUpload" class="waitlist-form" enctype="multipart/form-data"><label>Título<input type="text" name="title" maxlength="120" required /></label><label>Género<select name="genre" data-genres required></select></label><label>Archivo de audio (máx. 25 MB)<input type="file" name="file" accept="audio/*" required /></label><label class="consent"><input type="checkbox" name="rights" required /><span>Confirmo que la banda tiene todos los derechos de esta grabación y autoriza su reproducción en GrooveCave.</span></label><button class="button button-primary full-width" type="submit">Subir canción</button><p class="form-message" id="uploadMessage" aria-live="polite"></p></form>
           </section>
           <section class="portal-panel"><h2>Tus canciones</h2><ul class="portal-list" id="trackList"></ul></section>
         </div>
@@ -56,6 +56,7 @@
         <section class="portal-panel"><h2>Tocar en directo una canción IA ganadora</h2><p>Ofreceos para interpretar en concierto la canción ganadora de un concurso IA. El equipo elegirá una banda por canción.</p><ul class="portal-list" id="aiWinnerList"></ul></section>
       </div>
     </div></main>
+    <footer class="footer"><div class="container footer-inner"><nav class="footer-links" aria-label="Información legal"><a href="/legal/aviso-legal.html">Aviso legal</a><a href="/legal/privacidad.html">Privacidad</a><a href="/legal/cookies.html">Cookies</a><a href="/legal/condiciones-venta.html">Condiciones de venta</a><a href="/legal/bases-concursos.html">Bases de los concursos</a></nav></div></footer>
     <script src="arena-core.js"></script>
     <script src="portal.js"></script>
   </body>

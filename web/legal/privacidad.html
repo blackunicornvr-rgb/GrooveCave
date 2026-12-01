@@ -1,0 +1,53 @@
+<!DOCTYPE html>
+<html lang="es">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Política de privacidad | GrooveCave</title>
+    <link rel="stylesheet" href="/styles.css" />
+    <link rel="stylesheet" href="/app.css" />
+    <link rel="stylesheet" href="/listener.css" />
+  </head>
+  <body>
+    <header class="topbar"><div class="container nav"><a class="brand" href="/"><span class="brand-mark">🦇</span><span>GrooveCave</span></a><a class="button button-small button-dark" href="/">Volver</a></div></header>
+    <main class="portal legal"><div class="container legal-body">
+      <p class="eyebrow">Información legal</p>
+      <h1>Política de privacidad</h1>
+      <p class="arena-note">Última actualización: <span data-legal="actualizado"></span></p>
+
+      <h2>Responsable del tratamiento</h2>
+      <p><span data-legal="titular"></span> (NIF <span data-legal="nif"></span>), con domicilio en <span data-legal="domicilio"></span>. Contacto: <span data-legal="email"></span>.</p>
+      <h2>Qué datos tratamos y para qué</h2>
+      <table class="stat-table legal-table">
+        <thead><tr><th>Actividad</th><th>Datos</th><th>Finalidad</th><th>Base legal</th></tr></thead>
+        <tbody>
+          <tr><td>Registro de bandas</td><td>Nombre de la banda, email de contacto, ciudad, biografía, enlaces, número de seguidores y situación discográfica</td><td>Revisar la solicitud, comprobar el criterio de admisión, publicar el perfil y gestionar la participación</td><td>Ejecución del contrato (art. 6.1.b RGPD)</td></tr>
+          <tr><td>Cuentas de oyente</td><td>Nombre, email, contraseña cifrada, favoritos, listas y bandas seguidas</td><td>Prestar el servicio de la cuenta</td><td>Ejecución del contrato</td></tr>
+          <tr><td>Concursos</td><td>Nombre o alias, email, herramienta de IA, canción enviada y votos</td><td>Gestionar los concursos según sus bases</td><td>Ejecución del contrato (aceptación de las bases)</td></tr>
+          <tr><td>Votaciones anónimas</td><td>Identificador aleatorio en una cookie y huella cifrada (hash) de la IP</td><td>Evitar votos duplicados y fraude</td><td>Interés legítimo (art. 6.1.f)</td></tr>
+          <tr><td>Compras</td><td>Nombre, email, teléfono, dirección de envío e importe. Los datos de la tarjeta los trata solo Stripe</td><td>Cobrar, enviar el pedido (se comunica a la banda vendedora) y cumplir obligaciones fiscales</td><td>Ejecución del contrato y obligación legal (art. 6.1.c)</td></tr>
+          <tr><td>Estadísticas</td><td>Recuentos diarios de escuchas y visitas. Para no contar dos veces se usa un hash de IP y navegador que se borra a los 2 días</td><td>Ofrecer estadísticas agregadas a las bandas</td><td>Interés legítimo</td></tr>
+          <tr><td>Lista de espera</td><td>Nombre, email, perfil y mensaje</td><td>Avisarte del lanzamiento</td><td>Consentimiento (art. 6.1.a)</td></tr>
+        </tbody>
+      </table>
+      <h2>Cuánto tiempo los conservamos</h2>
+      <p>Los datos de tu cuenta se guardan mientras exista la cuenta. Puedes borrarla en cualquier momento desde «Mi cuenta». Los datos de pedidos se conservan durante los plazos que exige la normativa fiscal y mercantil (en general, 6 años). Los de la lista de espera, hasta el lanzamiento o hasta que pidas su baja.</p>
+      <h2>Con quién los compartimos</h2>
+      <ul>
+        <li><strong>Cloudflare, Inc.</strong>: alojamiento, base de datos, almacenamiento de archivos y protección anti-spam (Turnstile).</li>
+        <li><strong>Stripe Payments Europe, Ltd.</strong>: procesamiento de pagos.</li>
+        <li><strong>Proveedor de email</strong> (si está activado): envío de emails del servicio.</li>
+        <li><strong>La banda vendedora</strong>: recibe el nombre, la dirección y el teléfono del comprador para enviar el pedido.</li>
+        <li><strong>Google Fonts</strong>: las tipografías se cargan desde servidores de Google, que reciben tu dirección IP.</li>
+      </ul>
+      <p>Algunos de estos proveedores pueden tratar datos fuera del Espacio Económico Europeo. Lo hacen con garantías adecuadas: el Marco de Privacidad de Datos UE-EE. UU. o cláusulas contractuales tipo.</p>
+      <p>Para verificar el criterio de admisión de las bandas se consultan las API públicas de Deezer y Spotify. Solo se envían el nombre y el enlace público de la banda, nunca datos personales.</p>
+      <h2>Tus derechos</h2>
+      <p>Puedes ejercer tus derechos de acceso, rectificación, supresión, oposición, limitación y portabilidad escribiendo a <span data-legal="email"></span>. Si consideras que no se han respetado tus derechos, puedes reclamar ante la Agencia Española de Protección de Datos (aepd.es).</p>
+      <h2>Menores</h2>
+      <p>Para crear una cuenta, registrar una banda o comprar hay que tener al menos 14 años (art. 7 LOPDGDD). Los menores de 14 años necesitan el consentimiento de sus padres o tutores.</p>
+      <nav class="legal-nav" aria-label="Otras páginas legales"><a href="/legal/aviso-legal.html">Aviso legal</a><a href="/legal/privacidad.html">Privacidad</a><a href="/legal/cookies.html">Cookies</a><a href="/legal/condiciones-venta.html">Condiciones de venta</a><a href="/legal/bases-concursos.html">Bases de los concursos</a></nav>
+    </div></main>
+    <script src="/legal/datos-titular.js"></script>
+  </body>
+</html>

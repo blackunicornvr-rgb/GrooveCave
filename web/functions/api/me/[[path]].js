@@ -2,9 +2,11 @@ import {
   HttpError, email, handle, intId, json, rateLimit, readJsonBody, str, verifyTurnstile
 } from "../../_shared/lib.js";
 import {
-  createSession, hashPassword, readListener, requireListener, sessionCookie, sessionToken, validPassword, verifyPassword
+  createResetLink, createSession, hashPassword, readListener, requireListener, sessionCookie, sessionToken, validPassword, verifyPassword
 } from "../../_shared/accounts.js";
 import { sha256 } from "../../_shared/lib.js";
+import { emailEnabled, sendEmail } from "../../_shared/email.js";
+
 
 // Cuenta de oyente.
 // GET  /api/me                      → { listener, favorites:[trackId], follows:[bandId], playlists:[{id,title,tracks:[trackId]}] }
@@ -13,6 +15,8 @@ import { sha256 } from "../../_shared/lib.js";
 // POST /api/me/login                { email, password }
 // POST /api/me/logout
 // POST /api/me/delete               { password }  — borra la cuenta y todos sus datos
+// POST /api/me/forgot               { email }     — envía un enlace para restablecer la contraseña
+// POST /api/me/reset                { token, password }
 // POST /api/me/favorite             { trackId, on }
 // POST /api/me/follow               { bandId, on }
 // POST /api/me/playlists            { title }
@@ -117,6 +121,45 @@ const routes = {
     const token = sessionToken(request);
     if (token) await env.GROOVECAVE_DB.prepare("DELETE FROM listener_sessions WHERE token_hash = ?").bind(await sha256(token)).run();
     return json({ ok: true }, 200, { "Set-Cookie": sessionCookie("", 0) });
+  },
+
+  "POST forgot": async (env, request, data) => {
+    await rateLimit(env, request, "account_forgot", 3, "-1 hour");
+    const mail = email(data.email);
+    if (!emailEnabled(env)) return json({ ok: true, emailEnabled: false });
+    const listener = await env.GROOVECAVE_DB.prepare("SELECT id, display_name FROM listeners WHERE email = ?").bind(mail).first();
+    // Misma respuesta exista o no la cuenta, para no revelar qué emails están registrados.
+    if (listener) {
+      const link = await createResetLink(env, new URL(request.url).origin, listener.id);
+      await sendEmail(env, {
+        to: mail,
+        subject: "Restablece tu contraseña de GrooveCave",
+        title: `Hola, ${listener.display_name}`,
+        paragraphs: ["Has pedido restablecer tu contraseña. El enlace funciona durante 1 hora y solo una vez.", "Si no lo has pedido tú, ignora este email: tu contraseña no cambiará."],
+        button: { href: link, text: "Elegir nueva contraseña" },
+        text: `Restablece tu contraseña de GrooveCave (válido 1 hora): ${link}`
+      });
+    }
+    return json({ ok: true, emailEnabled: true });
+  },
+
+  "POST reset": async (env, request, data) => {
+    await rateLimit(env, request, "account_reset", 10, "-1 hour");
+    const token = typeof data.token === "string" && /^[a-f0-9]{64}$/.test(data.token) ? data.token : "";
+    const password = validPassword(data.password);
+    const reset = token && await env.GROOVECAVE_DB.prepare(
+      "SELECT listener_id FROM password_resets WHERE token_hash = ? AND expires_at > datetime('now')"
+    ).bind(await sha256(token)).first();
+    if (!reset) throw new HttpError(400, "El enlace ha caducado o ya se usó. Pide uno nuevo.");
+    const { hash, salt } = await hashPassword(password);
+    // Cambia la contraseña, invalida el enlace y cierra todas las sesiones abiertas.
+    await env.GROOVECAVE_DB.batch([
+      env.GROOVECAVE_DB.prepare("UPDATE listeners SET password_hash = ?, password_salt = ? WHERE id = ?").bind(hash, salt, reset.listener_id),
+      env.GROOVECAVE_DB.prepare("DELETE FROM password_resets WHERE listener_id = ?").bind(reset.listener_id),
+      env.GROOVECAVE_DB.prepare("DELETE FROM listener_sessions WHERE listener_id = ?").bind(reset.listener_id)
+    ]);
+    const session = await createSession(env, reset.listener_id);
+    return json({ ok: true }, 200, { "Set-Cookie": sessionCookie(session) });
   },
 
   "POST delete": async (env, request, data) => {

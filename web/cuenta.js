@@ -85,7 +85,41 @@
     await render();
   };
 
-  L.ready.then((me) => { if (me) showMember(); });
+  // Enlace de recuperación: cuenta.html?reset=<token>
+  const resetToken = new URLSearchParams(location.search).get("reset");
+  if (resetToken) {
+    $("resetPanel").hidden = false;
+    $("guest").hidden = true;
+    $("resetForm").addEventListener("submit", async (event) => {
+      event.preventDefault();
+      if (!event.target.reportValidity()) return;
+      try {
+        await L.request("/api/me/reset", { token: resetToken, password: event.target.elements.password.value });
+        history.replaceState(null, "", "cuenta.html");
+        $("resetPanel").hidden = true;
+        await L.load();
+        await showMember();
+        L.toast("Contraseña cambiada. Se han cerrado tus otras sesiones.");
+      } catch (error) {
+        $("resetMessage").textContent = error.message;
+      }
+    });
+  } else {
+    L.ready.then((me) => { if (me) showMember(); });
+  }
+
+  $("forgotForm").addEventListener("submit", async (event) => {
+    event.preventDefault();
+    if (!event.target.reportValidity()) return;
+    try {
+      const result = await L.request("/api/me/forgot", { email: event.target.elements.email.value });
+      $("forgotMessage").textContent = result.emailEnabled
+        ? "Si hay una cuenta con ese email, te hemos enviado un enlace (revisa también el spam)."
+        : "Escríbenos al email de contacto que aparece en el aviso legal y te ayudaremos a recuperar tu cuenta.";
+    } catch (error) {
+      $("forgotMessage").textContent = error.message;
+    }
+  });
   // Solo se vuelve a pintar cuando cambia la biblioteca (no en cada sincronización, que provocaría un bucle).
   window.addEventListener("gc:library-changed", () => { if (!$("member").hidden) render().catch(() => {}); });
 

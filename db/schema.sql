@@ -268,3 +268,12 @@ CREATE TABLE IF NOT EXISTS stat_seen (
 );
 CREATE INDEX IF NOT EXISTS idx_stat_seen_day ON stat_seen(day);
 CREATE UNIQUE INDEX IF NOT EXISTS idx_voters_listener ON voters(listener_id) WHERE listener_id IS NOT NULL;
+
+-- ---- Recuperar contraseña (ver db/migrations/0006_recuperar_contrasena.sql) ----
+CREATE TABLE IF NOT EXISTS password_resets (
+  token_hash TEXT PRIMARY KEY,
+  listener_id INTEGER NOT NULL REFERENCES listeners(id) ON DELETE CASCADE,
+  created_at TEXT NOT NULL DEFAULT (datetime('now')),
+  expires_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_resets_listener ON password_resets(listener_id);

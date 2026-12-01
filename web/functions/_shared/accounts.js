@@ -60,3 +60,14 @@ export const requireListener = async (env, request) => {
   if (!listener) throw new HttpError(401, "Inicia sesión para continuar.");
   return listener;
 };
+
+// Crea un enlace para restablecer la contraseña (válido 1 hora). Lo usan /forgot y el panel de admin.
+export const createResetLink = async (env, origin, listenerId) => {
+  const token = randomToken(32);
+  await env.GROOVECAVE_DB.batch([
+    env.GROOVECAVE_DB.prepare("DELETE FROM password_resets WHERE listener_id = ? OR expires_at < datetime('now')").bind(listenerId),
+    env.GROOVECAVE_DB.prepare("INSERT INTO password_resets (token_hash, listener_id, expires_at) VALUES (?, ?, datetime('now', '+1 hour'))")
+      .bind(await sha256(token), listenerId)
+  ]);
+  return `${origin}/cuenta.html?reset=${token}`;
+};

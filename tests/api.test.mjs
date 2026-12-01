@@ -32,6 +32,9 @@ import * as shop from "../web/functions/api/shop/index.js";
 import * as checkout from "../web/functions/api/shop/checkout.js";
 import * as webhook from "../web/functions/api/shop/webhook.js";
 import { hmac } from "../web/functions/_shared/lib.js";
+import * as robots from "../web/functions/robots.txt.js";
+import * as sitemap from "../web/functions/sitemap.xml.js";
+import { existsSync, readFileSync } from "node:fs";
 
 // --- Simuladores ----------------------------------------------------------
 
@@ -65,9 +68,14 @@ globalThis.fetch = async function (url) {
     stripeCalls.push(Object.fromEntries(new URLSearchParams(String(arguments[1]?.body))));
     return Response.json({ id: `cs_test_${stripeCalls.length}`, url: `https://checkout.stripe.com/c/pay/cs_test_${stripeCalls.length}` });
   }
+  if (target.includes("api.resend.com/emails")) {
+    sentEmails.push(JSON.parse(arguments[1].body));
+    return Response.json({ id: `email_${sentEmails.length}` });
+  }
   throw new Error(`fetch inesperado: ${target}`);
 };
 const stripeCalls = [];
+const sentEmails = [];
 
 const ADMIN = "admin-token-de-pruebas-suficientemente-largo";
 const makeEnv = (extra = {}) => ({
@@ -736,4 +744,129 @@ test("tienda: sin Stripe usa el enlace externo de la banda", async () => {
   // Otra banda no puede editar productos ajenos.
   const other = await approvedBandWithTrack(env, "Otra Banda", "Folk");
   assert.equal((await call(portalShop.onRequestPost, env, { method: "POST", body: { bandKey: other.bandKey, action: "update", productId: without.data.id, title: "Hack", price: "1" } })).status, 404);
+});
+
+// --- Lanzamiento: emails, recuperar contraseña, gestión de bandas, SEO y legal ---
+
+const MAIL = { RESEND_API_KEY: "re_test", MAIL_FROM: "GrooveCave <hola@groovecave.test>" };
+
+test("emails: la clave de banda se envía al aprobar y la banda recibe aviso de pedido", async () => {
+  sentEmails.length = 0;
+  const env = makeEnv({ ...MAIL, STRIPE_SECRET_KEY: "sk_test_x", STRIPE_WEBHOOK_SECRET: "whsec_test" });
+  await call(bands.onRequestPost, env, { method: "POST", body: bandBody({ name: "Correo Rápido", email: "banda@ex.com" }) });
+  const { data } = await adminCall(env, "GET", ["pending"]);
+  const approved = await adminCall(env, "POST", ["bands", String(data.bands[0].id)], { action: "approve" });
+  assert.equal(approved.data.emailed, true);
+  const welcome = sentEmails.at(-1);
+  assert.deepEqual(welcome.to, ["banda@ex.com"]);
+  assert.ok(welcome.html.includes(approved.data.bandKey));
+  assert.match(welcome.html, /\/bandas\/correo-rapido/);
+
+  const product = await call(portalShop.onRequestPost, env, { method: "POST", body: { bandKey: approved.data.bandKey, action: "create", title: "Chapa <b>", price: "3" } });
+  await call(checkout.onRequestPost, env, { method: "POST", body: { productId: product.data.id } });
+  const event = JSON.stringify({ type: "checkout.session.completed", data: { object: { id: `cs_test_${stripeCalls.length}`, payment_status: "paid", customer_details: { email: "c@ex.com" } } } });
+  const t = Math.floor(Date.now() / 1000);
+  await webhook.onRequestPost({ env, params: {}, request: new Request("https://groovecave.test/api/shop/webhook", { method: "POST", body: event, headers: { "Stripe-Signature": `t=${t},v1=${await hmac("whsec_test", `${t}.${event}`)}` } }) });
+  const notice = sentEmails.at(-1);
+  assert.deepEqual(notice.to, ["banda@ex.com"]);
+  assert.match(notice.subject, /Nuevo pedido/);
+  assert.ok(notice.html.includes("Chapa &lt;b&gt;"), "el nombre del producto se escapa");
+
+  // Sin Resend, nada se rompe y el panel indica que hay que enviarla a mano.
+  const noMail = makeEnv();
+  await call(bands.onRequestPost, noMail, { method: "POST", body: bandBody() });
+  const { data: p2 } = await adminCall(noMail, "GET", ["pending"]);
+  assert.equal((await adminCall(noMail, "POST", ["bands", String(p2.bands[0].id)], { action: "approve" })).data.emailed, false);
+});
+
+test("cuentas: recuperar contraseña por email (un solo uso, 1 hora, cierra sesiones)", async () => {
+  sentEmails.length = 0;
+  const env = makeEnv(MAIL);
+  const oldCookie = cookieOf(await meCall(env, "POST", ["register"], { email: "r@ex.com", password: "antigua123", displayName: "Rosa", consent: true, turnstileToken: "ok" }));
+
+  // No revela si el email existe.
+  const unknown = await meCall(env, "POST", ["forgot"], { email: "nadie@ex.com" }, undefined, "9.1.1.1");
+  assert.equal(unknown.status, 200);
+  assert.equal(sentEmails.length, 0);
+  const forgot = await meCall(env, "POST", ["forgot"], { email: "R@ex.com" }, undefined, "9.1.1.2");
+  assert.equal(forgot.data.emailEnabled, true);
+  const token = sentEmails[0].text.match(/reset=([a-f0-9]{64})/)[1];
+
+  assert.equal((await meCall(env, "POST", ["reset"], { token: "f".repeat(64), password: "nueva12345" })).status, 400);
+  const reset = await meCall(env, "POST", ["reset"], { token, password: "nueva12345" });
+  assert.equal(reset.status, 200);
+  assert.ok(cookieOf(reset).startsWith("gc_session="));
+  assert.equal((await meCall(env, "POST", ["reset"], { token, password: "otra123456" })).status, 400, "el enlace solo vale una vez");
+  assert.equal((await meCall(env, "GET", [], undefined, oldCookie)).data.listener, null, "se cierran las sesiones anteriores");
+  assert.equal((await meCall(env, "POST", ["login"], { email: "r@ex.com", password: "antigua123" })).status, 401);
+  assert.equal((await meCall(env, "POST", ["login"], { email: "r@ex.com", password: "nueva12345" })).status, 200);
+
+  // Enlace caducado.
+  const forgot2 = await meCall(env, "POST", ["forgot"], { email: "r@ex.com" }, undefined, "9.1.1.3");
+  const token2 = sentEmails.at(-1).text.match(/reset=([a-f0-9]{64})/)[1];
+  env.GROOVECAVE_DB.db.prepare("UPDATE password_resets SET expires_at = datetime('now', '-1 minute')").run();
+  assert.equal((await meCall(env, "POST", ["reset"], { token: token2, password: "nueva99999" })).status, 400);
+  assert.equal(forgot2.status, 200);
+
+  // Sin email configurado, el admin puede generar el enlace.
+  const noMail = makeEnv();
+  await meCall(noMail, "POST", ["register"], { email: "s@ex.com", password: "antigua123", displayName: "S", consent: true, turnstileToken: "ok" });
+  assert.equal((await meCall(noMail, "POST", ["forgot"], { email: "s@ex.com" })).data.emailEnabled, false);
+  const link = await adminCall(noMail, "POST", ["listeners", "reset-link"], { email: "s@ex.com" });
+  const adminToken = link.data.link.match(/reset=([a-f0-9]{64})/)[1];
+  assert.equal((await meCall(noMail, "POST", ["reset"], { token: adminToken, password: "nueva12345" })).status, 200);
+  assert.equal((await adminCall(noMail, "POST", ["listeners", "reset-link"], { email: "x@ex.com" })).status, 404);
+});
+
+test("admin: listar, buscar, editar, suspender y reactivar bandas", async () => {
+  const env = makeEnv();
+  const a = await approvedBandWithTrack(env, "Alfa Centauro", "Jazz");
+  await approvedBandWithTrack(env, "Beta Ruido", "Rock");
+  const all = await adminCall(env, "GET", ["bands"]);
+  assert.equal(all.data.bands.length, 2);
+  assert.equal(all.data.overview.bands_approved, 2);
+  assert.equal(all.data.overview.tracks, 2);
+
+  const search = await call(admin.onRequestGet, env, { path: "/api/admin/bands?q=alfa&status=approved", params: { path: ["bands"] }, headers: { Authorization: `Bearer ${ADMIN}` } });
+  assert.equal(search.data.bands.length, 1);
+  assert.equal(search.data.bands[0].tracks, 1);
+
+  const edit = await adminCall(env, "POST", ["bands", String(a.bandId)], { action: "edit", name: "Alfa Centauri", genre: "Acid Jazz", city: "Bilbao", spotifyUrl: "", deezerUrl: "" });
+  assert.equal(edit.status, 200, JSON.stringify(edit.data));
+  const profile = await call(bandSlug.onRequestGet, env, { params: { slug: "alfa-centauro" } });
+  assert.equal(profile.data.band.name, "Alfa Centauri", "el enlace del perfil no cambia al renombrar");
+  assert.equal(profile.data.band.genre, "Acid Jazz");
+  assert.equal((await adminCall(env, "POST", ["bands", String(a.bandId)], { action: "edit", name: "X", genre: "Trap" })).status, 400);
+
+  await adminCall(env, "POST", ["bands", String(a.bandId)], { action: "reject" });
+  assert.equal((await call(bandSlug.onRequestGet, env, { params: { slug: "alfa-centauro" } })).status, 404);
+  const back = await adminCall(env, "POST", ["bands", String(a.bandId)], { action: "approve" });
+  assert.equal(back.data.status, "approved");
+  assert.equal((await call(portal.onRequestPost, env, { method: "POST", body: { bandKey: a.bandKey } })).status, 401, "la clave antigua ya no sirve");
+  assert.equal((await call(portal.onRequestPost, env, { method: "POST", body: { bandKey: back.data.bandKey } })).status, 200);
+});
+
+test("SEO: robots.txt y sitemap con los perfiles de banda", async () => {
+  const env = makeEnv();
+  await approvedBandWithTrack(env, "Mapa Sonoro", "Folk");
+  const r = await robots.onRequestGet({ request: new Request("https://groovecave.test/robots.txt"), env });
+  const text = await r.text();
+  assert.match(text, /Disallow: \/admin\.html/);
+  assert.match(text, /Sitemap: https:\/\/groovecave\.test\/sitemap\.xml/);
+  const sm = await sitemap.onRequestGet({ request: new Request("https://groovecave.test/sitemap.xml"), env });
+  const xml = await sm.text();
+  assert.match(xml, /<loc>https:\/\/groovecave\.test\/bandas\/mapa-sonoro<\/loc>/);
+  assert.match(xml, /legal\/privacidad\.html/);
+});
+
+test("legal: existen las páginas y los formularios enlazan a la privacidad", () => {
+  for (const page of ["aviso-legal", "privacidad", "cookies", "condiciones-venta", "bases-concursos"]) {
+    assert.ok(existsSync(new URL(`../web/legal/${page}.html`, import.meta.url)), page);
+  }
+  const index = readFileSync(new URL("../web/index.html", import.meta.url), "utf8");
+  const forms = index.match(/name="consent"[^]*?<\/label>/g);
+  assert.ok(forms.length >= 3);
+  forms.forEach((label) => assert.match(label, /legal\/privacidad\.html/));
+  const headers = readFileSync(new URL("../web/_headers", import.meta.url), "utf8");
+  assert.match(headers, /Content-Security-Policy: .*challenges\.cloudflare\.com/);
 });

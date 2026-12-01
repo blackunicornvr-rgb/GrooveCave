@@ -62,7 +62,19 @@ Puedes generar valores aleatorios con `openssl rand -hex 32`.
 
 Sin Stripe, el botón «Comprar» lleva al enlace de compra externo que ponga cada banda (Bandcamp, su web…).
 
-**Base de datos:** ejecuta en orden `db/migrations/0002_plataforma.sql` `db/migrations/0003_perfiles_banda.sql`, `db/migrations/0004_criterio_independientes.sql` y `db/migrations/0005_tienda_oyentes_estadisticas.sql` en la consola de D1 (es aditiva; `db/schema.sql` contiene el esquema completo para bases nuevas).
+**Emails automáticos (opcional, recomendado):** se envían con [Resend](https://resend.com), que tiene plan gratuito. Verifica tu dominio en Resend y añade:
+
+- `RESEND_API_KEY` (secret).
+- `MAIL_FROM` (texto): por ejemplo `GrooveCave <hola@tudominio.es>`.
+
+Con ellos se envían automáticamente la clave a cada banda aprobada, el aviso de pedido nuevo a la banda y el enlace para que un oyente restablezca su contraseña. Sin ellos, el panel te muestra la clave para enviarla a mano y puede generar enlaces de recuperación para los oyentes.
+
+## Antes de abrir al público
+
+1. **Datos legales:** rellena `web/legal/datos-titular.js` (titular, NIF, domicilio y email). Hasta entonces, las páginas legales muestran esos datos resaltados como «pendiente». Los textos son una base razonable para España (RGPD, LOPDGDD, LSSI y ley de consumidores), pero conviene que los revise un profesional, sobre todo las condiciones de venta si activas Stripe.
+2. **Imagen al compartir:** la portada usa `https://groovecave.pages.dev/assets/og-groovecave.png`. Si usas un dominio propio, cambia esa URL en `index.html`.
+
+**Base de datos:** ejecuta en orden `db/migrations/0002_plataforma.sql` `db/migrations/0003_perfiles_banda.sql`, `db/migrations/0004_criterio_independientes.sql` `db/migrations/0005_tienda_oyentes_estadisticas.sql` y `db/migrations/0006_recuperar_contrasena.sql` en la consola de D1 (es aditiva; `db/schema.sql` contiene el esquema completo para bases nuevas).
 
 ## 6. Comprobar el despliegue
 

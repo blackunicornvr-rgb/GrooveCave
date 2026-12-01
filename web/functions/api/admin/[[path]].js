@@ -1,15 +1,18 @@
 import {
-  GENRES, HttpError, entryResults, handle, intId, json, optionalUrl, pickWinners,
+  GENRES, HttpError, entryResults, genre as validGenre, spotifyArtistId, handle, intId, json, optionalUrl, pickWinners,
   randomToken, readJsonBody, requireAdmin, sha256, str
 } from "../../_shared/lib.js";
 import { decide, reverifyBand } from "../../_shared/eligibility.js";
+import { emailEnabled, escapeHtml, sendEmail } from "../../_shared/email.js";
+import { createResetLink } from "../../_shared/accounts.js";
 
 // Panel de administración: todas las rutas exigen `Authorization: Bearer <ADMIN_TOKEN>`.
 //
 // GET  /api/admin/pending                      → bandas, canciones, canciones IA y ofertas de directo pendientes
 // GET  /api/admin/contests                     → todos los concursos
 // GET  /api/admin/waitlist                     → últimas solicitudes de la lista de espera
-// POST /api/admin/bands/:id      { action: approve|reject|new-key|reverify, followers? }
+// GET  /api/admin/bands?q=&status=          → bandas (con filtros) y resumen general
+// POST /api/admin/bands/:id      { action: approve|reject|new-key|reverify|edit, followers?, name?, genre?, city?, spotifyUrl?, deezerUrl? }
 // POST /api/admin/tracks/:id     { action: approve|reject }
 // POST /api/admin/ai-songs/:id   { action: approve|reject }
 // POST /api/admin/entries/:id    { action: withdraw }
@@ -51,6 +54,35 @@ const routes = {
     return json({ bands: bands.results, tracks: withAudio(tracks.results), aiSongs: withAudio(aiSongs.results), applications: applications.results });
   },
 
+  "GET bands": async (env, _data, _id, request) => {
+    const url = new URL(request.url);
+    const q = (url.searchParams.get("q") || "").trim().slice(0, 80);
+    const status = url.searchParams.get("status");
+    const filters = [];
+    const values = [];
+    if (["pending", "approved", "rejected"].includes(status)) { filters.push("b.status = ?"); values.push(status); }
+    if (q) { filters.push("(b.name LIKE ? OR b.contact_email LIKE ? OR b.city LIKE ?)"); values.push(`%${q}%`, `%${q}%`, `%${q}%`); }
+    const statement = env.GROOVECAVE_DB.prepare(`
+      SELECT b.id, b.slug, b.name, b.genre, b.city, b.contact_email, b.spotify_url, b.deezer_url, b.status, b.eligibility,
+             b.followers_count, b.followers_source, b.label_status, b.label_name, b.verified_at, b.created_at,
+             (SELECT COUNT(*) FROM tracks t WHERE t.band_id = b.id AND t.status = 'approved') AS tracks,
+             (SELECT COUNT(*) FROM band_follows f WHERE f.band_id = b.id) AS followers_gc
+      FROM bands b ${filters.length ? `WHERE ${filters.join(" AND ")}` : ""}
+      ORDER BY b.created_at DESC LIMIT 200
+    `);
+    const [bands, overview] = await Promise.all([
+      (values.length ? statement.bind(...values) : statement).all(),
+      env.GROOVECAVE_DB.prepare(`SELECT
+          (SELECT COUNT(*) FROM bands WHERE status = 'approved') AS bands_approved,
+          (SELECT COUNT(*) FROM bands WHERE status = 'pending') AS bands_pending,
+          (SELECT COUNT(*) FROM tracks WHERE status = 'approved') AS tracks,
+          (SELECT COUNT(*) FROM listeners) AS listeners,
+          (SELECT COUNT(*) FROM orders WHERE status IN ('paid', 'shipped')) AS orders,
+          (SELECT COALESCE(SUM(count), 0) FROM stat_daily WHERE kind = 'play' AND day >= date('now', '-29 days')) AS plays_30d`).first()
+    ]);
+    return json({ bands: bands.results, overview, emailEnabled: emailEnabled(env) });
+  },
+
   "GET contests": async (env) => {
     const { results } = await env.GROOVECAVE_DB.prepare(`
       SELECT c.*, (SELECT COUNT(*) FROM contest_entries e WHERE e.contest_id = c.id AND e.status = 'active') AS entries
@@ -66,10 +98,29 @@ const routes = {
     return json({ waitlist: results });
   },
 
-  "POST bands/:id": async (env, data, id) => {
-    const action = reviewAction(data, ["approve", "reject", "new-key", "reverify"]);
+  "POST bands/:id": async (env, data, id, request) => {
+    const origin = new URL(request.url).origin;
+    const action = reviewAction(data, ["approve", "reject", "new-key", "reverify", "edit"]);
     let band = await env.GROOVECAVE_DB.prepare("SELECT * FROM bands WHERE id = ?").bind(id).first();
     if (!band) throw new HttpError(404, "Banda no encontrada.");
+
+    // Edición de los datos que la banda no puede cambiar sola (afectan a la verificación).
+    if (action === "edit") {
+      const name = str(data.name, { min: 1, max: 100, field: "el nombre" });
+      const spotifyUrl = optionalUrl(data.spotifyUrl, "el enlace de Spotify");
+      const deezerUrl = optionalUrl(data.deezerUrl, "el enlace de Deezer");
+      if (spotifyUrl && !spotifyArtistId(spotifyUrl)) throw new HttpError(400, "El enlace de Spotify debe ser de un perfil de artista.");
+      await env.GROOVECAVE_DB.prepare(
+        "UPDATE bands SET name = ?, genre = ?, city = ?, spotify_url = ?, deezer_url = ?, updated_at = datetime('now') WHERE id = ?"
+      ).bind(name, validGenre(data.genre), str(data.city, { max: 80, field: "la ciudad" }) || null, spotifyUrl, deezerUrl, id).run();
+      // Si cambian los enlaces, se vuelve a verificar al momento.
+      if (spotifyUrl !== band.spotify_url || deezerUrl !== band.deezer_url) {
+        const updated = await env.GROOVECAVE_DB.prepare("SELECT * FROM bands WHERE id = ?").bind(id).first();
+        const result = await reverifyBand(env, updated);
+        return json({ ok: true, reason: `Datos guardados y verificados: ${result.reason}` });
+      }
+      return json({ ok: true });
+    }
 
     if (action === "reverify") {
       const result = await reverifyBand(env, band);
@@ -100,7 +151,20 @@ const routes = {
     await env.GROOVECAVE_DB.prepare(
       "UPDATE bands SET status = 'approved', key_hash = ?, reviewed_at = COALESCE(reviewed_at, datetime('now')) WHERE id = ?"
     ).bind(await sha256(bandKey), id).run();
-    return json({ ok: true, status: "approved", bandKey, contactEmail: band.contact_email });
+    const portal = `${origin}/banda.html`;
+    const emailed = await sendEmail(env, {
+      to: band.contact_email,
+      subject: action === "new-key" ? "Tu nueva clave de banda en GrooveCave" : `¡${band.name} ya está en GrooveCave!`,
+      title: action === "new-key" ? "Nueva clave de banda" : `¡Bienvenidos, ${band.name}!`,
+      paragraphs: [
+        action === "new-key" ? "Hemos generado una nueva clave para vuestro portal. La anterior ya no funciona." : "Hemos aprobado vuestra banda. Ya tenéis perfil público y podéis subir canciones, vender merchandising y participar en los concursos.",
+        `Vuestra clave de banda (guardadla bien, no la compartáis): <br><strong style="font-family:monospace;font-size:16px">${escapeHtml(bandKey)}</strong>`,
+        `Perfil público: <a style="color:#f0d49a" href="${escapeHtml(`${origin}/bandas/${band.slug}`)}">${escapeHtml(`${origin}/bandas/${band.slug}`)}</a>`
+      ],
+      button: { href: portal, text: "Entrar en el portal de banda" },
+      text: `Clave de banda de ${band.name} en GrooveCave: ${bandKey}\nPortal: ${portal}`
+    });
+    return json({ ok: true, status: "approved", bandKey, contactEmail: band.contact_email, emailed });
   },
 
   "GET shop": async (env) => {
@@ -140,6 +204,14 @@ const routes = {
       .bind(action === "block" ? "blocked" : "hidden", id).run();
     if (!result.meta?.changes) throw new HttpError(404, "Producto no encontrado.");
     return json({ ok: true });
+  },
+
+  // Soporte: genera un enlace para que un oyente restablezca su contraseña (por si no hay email configurado).
+  "POST listeners/reset-link": async (env, data, _id, request) => {
+    const mail = String(data.email || "").trim().toLowerCase();
+    const listener = await env.GROOVECAVE_DB.prepare("SELECT id FROM listeners WHERE email = ?").bind(mail).first();
+    if (!listener) throw new HttpError(404, "No hay ninguna cuenta con ese email.");
+    return json({ ok: true, link: await createResetLink(env, new URL(request.url).origin, listener.id), emailEnabled: emailEnabled(env) });
   },
 
   "POST tracks/:id": async (env, data, id) => {
@@ -245,7 +317,7 @@ const dispatch = async ({ request, params, env }) => {
   const data = request.method === "POST" && (request.headers.get("content-type") || "").includes("application/json")
     ? await readJsonBody(request)
     : {};
-  return route(env, data, id);
+  return route(env, data, id, request);
 };
 
 export const onRequestGet = handle(dispatch);

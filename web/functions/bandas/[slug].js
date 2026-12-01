@@ -56,7 +56,9 @@ const page = ({ title, description, image, url, body, status = 200 }) => new Res
     "Content-Type": "text/html; charset=utf-8",
     "Cache-Control": status === 200 ? "public, max-age=60" : "no-store",
     "X-Content-Type-Options": "nosniff",
-    "Referrer-Policy": "strict-origin-when-cross-origin"
+    "Referrer-Policy": "strict-origin-when-cross-origin",
+    "X-Frame-Options": "DENY",
+    "Content-Security-Policy": "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data:; media-src 'self'; connect-src 'self'; form-action 'self'; base-uri 'self'; frame-ancestors 'none'"
   }
 });
 
