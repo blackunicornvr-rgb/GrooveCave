@@ -1,6 +1,6 @@
 # GrooveCave: Cloudflare-first
 
-Plataforma de música para **bandas emergentes con menos de 100.000 seguidores**: catálogo y reproductor, concurso mensual **Banda del Mes** y **concurso de canciones hechas con IA** por género cuya ganadora toca en directo una banda de la plataforma.
+Plataforma de música para **bandas emergentes (menos de 100.000 seguidores) e independientes (sin contrato con una multinacional)**: catálogo y reproductor, concurso mensual **Banda del Mes** y **concurso de canciones hechas con IA** por género cuya ganadora toca en directo una banda de la plataforma.
 
 Todo funciona sobre Cloudflare: Pages (web en `web/`), Pages Functions (API en `web/functions/api/`), D1 (datos), R2 (audio) y Turnstile (anti-spam).
 

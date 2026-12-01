@@ -22,15 +22,36 @@ import * as aiSubmit from "../web/functions/api/contests/[id]/ai-submit.js";
 import * as perform from "../web/functions/api/contests/[id]/perform.js";
 import * as admin from "../web/functions/api/admin/[[path]].js";
 import * as waitlist from "../web/functions/api/waitlist.js";
+import { majorLabelOf } from "../web/functions/_shared/eligibility.js";
 
 // --- Simuladores ----------------------------------------------------------
 
 let spotifyFollowersMock = null;
+// Deezer simulado: artistas por id ({ name, nb_fan, albums: [{ id, release_date, label }] }).
+let deezerArtists = {};
+let deezerDown = false;
 globalThis.fetch = async (url) => {
   const target = String(url);
   if (target.includes("turnstile")) return Response.json({ success: true, hostname: "groovecave.test" });
   if (target.includes("accounts.spotify.com")) return Response.json({ access_token: "x" });
   if (target.includes("api.spotify.com")) return Response.json({ followers: { total: spotifyFollowersMock } });
+  if (target.includes("api.deezer.com")) {
+    if (deezerDown) return new Response("down", { status: 503 });
+    const { pathname, searchParams } = new URL(target);
+    if (pathname === "/search/artist") {
+      const q = searchParams.get("q").toLowerCase();
+      return Response.json({ data: Object.entries(deezerArtists).filter(([, a]) => a.name.toLowerCase() === q).map(([id, a]) => ({ id: Number(id), name: a.name, nb_fan: a.nb_fan })) });
+    }
+    let m = pathname.match(/^\/artist\/(\d+)\/albums$/);
+    if (m) return Response.json({ data: (deezerArtists[m[1]]?.albums || []).map(({ id, release_date }) => ({ id, release_date })) });
+    m = pathname.match(/^\/artist\/(\d+)$/);
+    if (m) return deezerArtists[m[1]] ? Response.json({ id: Number(m[1]), name: deezerArtists[m[1]].name, nb_fan: deezerArtists[m[1]].nb_fan, link: `https://www.deezer.com/artist/${m[1]}` }) : Response.json({ error: { message: "no data" } });
+    m = pathname.match(/^\/album\/(\d+)$/);
+    if (m) {
+      const album = Object.values(deezerArtists).flatMap((a) => a.albums || []).find((al) => String(al.id) === m[1]);
+      return Response.json({ id: Number(m[1]), label: album?.label });
+    }
+  }
   throw new Error(`fetch inesperado: ${target}`);
 };
 
@@ -58,14 +79,15 @@ const adminCall = (env, method, segments, body) => call(admin[method === "GET" ?
 const bandBody = (overrides = {}) => ({
   name: "Los Grillos Eléctricos", genre: "Funk", city: "Sevilla", bio: "Funk de barrio",
   email: "grillos@example.com", spotifyUrl: "https://open.spotify.com/artist/0123456789abcdefghijkl",
-  followers: 4200, consent: true, turnstileToken: "ok", ...overrides
+  followers: 4200, labelStatus: "autogestion", consent: true, turnstileToken: "ok", ...overrides
 });
 
 const audioFile = (name = "tema.mp3", type = "audio/mpeg", size = 2048) => new File([new Uint8Array(size).fill(7)], name, { type });
 
 // Crea una banda aprobada con una canción aprobada y devuelve sus datos.
-const approvedBandWithTrack = async (env, name, genre = "Funk") => {
-  await call(bands.onRequestPost, env, { method: "POST", body: bandBody({ name, genre, email: `${name.replace(/\s/g, "")}@ex.com` }) });
+const approvedBandWithTrack = async (env, name, genre = "Funk", overrides = {}) => {
+  const signup = await call(bands.onRequestPost, env, { method: "POST", body: bandBody({ name, genre, email: `${name.replace(/\s/g, "")}@ex.com`, ...overrides }) });
+  assert.equal(signup.status, 201, JSON.stringify(signup.data));
   const { data: pending } = await adminCall(env, "GET", ["pending"]);
   const band = pending.bands.find((b) => b.name === name);
   const { data: approved } = await adminCall(env, "POST", ["bands", String(band.id)], { action: "approve" });
@@ -94,24 +116,94 @@ test("lista de espera sigue funcionando con el esquema completo", async () => {
   assert.equal(res.status, 201);
 });
 
-test("registro de banda: rechaza más de 100.000 seguidores declarados o verificados", async () => {
-  const env = makeEnv({ SPOTIFY_CLIENT_ID: "id", SPOTIFY_CLIENT_SECRET: "secret" });
-  let res = await call(bands.onRequestPost, env, { method: "POST", body: bandBody({ followers: 150000 }) });
+test("criterio: detecta sellos de multinacionales sin falsos positivos", () => {
+  for (const label of ["Sony Music Entertainment España", "Warner Music Spain", "EMI Records", "Universal Music S.L.", "Atlantic Records", "Polydor"]) {
+    assert.ok(majorLabelOf(label), label);
+  }
+  for (const label of ["Eminem Fan Records", "Epic Sound Collective", "Elefant Records", "Subterfuge Records", "DistroKid", "Island Vibes Music"]) {
+    assert.equal(majorLabelOf(label), null, label);
+  }
+});
+
+test("criterio: entra con menos de 100.000 O sin multinacional", async () => {
+  deezerArtists = {
+    111: { name: "Mar de Fondo", nb_fan: 300000, albums: [{ id: 9001, release_date: "2025-03-01", label: "Sony Music Entertainment España" }] },
+    222: { name: "Los Indomables", nb_fan: 300000, albums: [{ id: 9002, release_date: "2025-05-01", label: "Subterfuge Records" }] },
+    333: { name: "Los Grillos Eléctricos", nb_fan: 2000000, albums: [{ id: 9003, release_date: "2024-01-01", label: "Universal Music Spain" }] }
+  };
+  const env = makeEnv();
+  const post = (overrides) => call(bands.onRequestPost, env, { method: "POST", body: bandBody(overrides) });
+
+  // Declara más de 100.000 y multinacional: fuera sin consultar nada.
+  let res = await post({ name: "Gigantes", email: "g@ex.com", followers: 150000, labelStatus: "multinacional", labelName: "Sony" });
   assert.equal(res.status, 403);
 
-  spotifyFollowersMock = 250000;
-  res = await call(bands.onRequestPost, env, { method: "POST", body: bandBody({ followers: 1000 }) });
-  assert.equal(res.status, 403);
-  assert.match(res.data.error, /Spotify/);
+  // Más de 100.000 pero autogestionada: entra como independiente.
+  res = await post({ name: "Autogestión Total", email: "a@ex.com", followers: 250000, spotifyUrl: "" , otherUrl: "https://bandcamp.com/x" });
+  assert.equal(res.status, 201, JSON.stringify(res.data));
+  assert.equal(res.data.eligibility, "independiente");
 
-  spotifyFollowersMock = 8000;
-  res = await call(bands.onRequestPost, env, { method: "POST", body: bandBody({ followers: 1000 }) });
+  // Deezer (por su enlace) muestra 300.000 fans y discos con Sony: rechazo automático.
+  res = await post({ name: "Mar de Fondo", email: "m@ex.com", followers: 5000, deezerUrl: "https://www.deezer.com/es/artist/111" });
+  assert.equal(res.status, 403);
+  assert.match(res.data.error, /Sony Music/);
+
+  // Deezer muestra 300.000 fans con un sello indie: entra como independiente con el dato verificado.
+  res = await post({ name: "Los Indomables", email: "i@ex.com", followers: 5000, labelStatus: "indie", labelName: "Subterfuge", deezerUrl: "https://www.deezer.com/artist/222" });
+  assert.equal(res.status, 201, JSON.stringify(res.data));
+  assert.equal(res.data.eligibility, "independiente");
+  assert.equal(res.data.verifiedWith, "deezer");
+
+  // Una banda grande con el mismo nombre en Deezer no la deja fuera: solo se anota para revisión.
+  res = await post({});
+  assert.equal(res.status, 201, JSON.stringify(res.data));
+  assert.equal(res.data.eligibility, "emergente");
+
+  // Si Deezer no responde, se decide con lo declarado.
+  deezerDown = true;
+  res = await post({ name: "Sin Conexión", email: "s@ex.com", followers: 800 });
   assert.equal(res.status, 201);
-  assert.equal(res.data.verifiedWithSpotify, true);
+  deezerDown = false;
+
   const { data } = await adminCall(env, "GET", ["pending"]);
-  assert.equal(data.bands[0].followers_count, 8000);
-  assert.equal(data.bands[0].followers_source, "spotify");
+  const indomables = data.bands.find((b) => b.name === "Los Indomables");
+  assert.equal(indomables.followers_count, 300000);
+  assert.equal(indomables.followers_declared, 5000);
+  assert.equal(indomables.followers_source, "deezer");
+  assert.deepEqual(JSON.parse(indomables.verification).sources[0].labels, ["Subterfuge Records"]);
+  const grillos = data.bands.find((b) => b.name === "Los Grillos Eléctricos");
+  assert.match(JSON.parse(grillos.verification).notes.join(" "), /solo por nombre/);
+  assert.match(JSON.parse(data.bands.find((b) => b.name === "Sin Conexión").verification).notes.join(" "), /Deezer no respondió/);
+  deezerArtists = {};
+});
+
+test("criterio: Spotify con acceso ampliado también cuenta", async () => {
+  const env = makeEnv({ SPOTIFY_CLIENT_ID: "id", SPOTIFY_CLIENT_SECRET: "secret" });
+  spotifyFollowersMock = 250000;
+  const res = await call(bands.onRequestPost, env, { method: "POST", body: bandBody({ followers: 1000, labelStatus: "indie", labelName: "Elefant Records" }) });
+  assert.equal(res.status, 201);
+  assert.equal(res.data.eligibility, "independiente");
+  assert.equal(res.data.verifiedWith, "spotify");
   spotifyFollowersMock = null;
+});
+
+test("criterio: se vuelve a verificar al inscribirse si han pasado 30 días", async () => {
+  const env = makeEnv();
+  deezerArtists = { 444: { name: "Crecida Rápida", nb_fan: 20000, albums: [{ id: 9444, release_date: "2025-01-01", label: "Autoeditado" }] } };
+  const band = await approvedBandWithTrack(env, "Crecida Rápida", "Rock", { deezerUrl: "https://www.deezer.com/artist/444" });
+  // Firmó con Warner y creció: al cabo de un mes la verificación lo detecta.
+  deezerArtists[444] = { name: "Crecida Rápida", nb_fan: 400000, albums: [{ id: 9445, release_date: "2026-10-01", label: "Warner Music Spain" }] };
+  env.GROOVECAVE_DB.db.prepare("UPDATE bands SET verified_at = datetime('now', '-40 days') WHERE id = ?").run(band.bandId);
+  const created = await adminCall(env, "POST", ["contests"], { type: "band_month", title: "Mes", opensAt: "2020-01-01", closesAt: "2099-01-01" });
+  const res = await call(enter.onRequestPost, env, { method: "POST", params: { id: String(created.data.id) }, body: { bandKey: band.bandKey, trackId: band.trackId } });
+  assert.equal(res.status, 403);
+  assert.match(res.data.error, /Warner/);
+  // Desde ese momento su clave deja de servir.
+  assert.equal((await call(portal.onRequestPost, env, { method: "POST", body: { bandKey: band.bandKey } })).status, 403);
+  // El admin puede volver a verificar manualmente.
+  const re = await adminCall(env, "POST", ["bands", String(band.bandId)], { action: "reverify" });
+  assert.equal(re.data.eligibility, "no_elegible");
+  deezerArtists = {};
 });
 
 test("registro de banda: validaciones básicas", async () => {
@@ -332,13 +424,20 @@ test("ganadora necesita un mínimo de votos", async () => {
   assert.equal(closed.data.overall, null);
 });
 
-test("admin: rechazar banda por seguidores revoca su clave", async () => {
+test("admin: corregir seguidores recalcula el criterio y revoca la clave si no cumple", async () => {
   const env = makeEnv();
-  const band = await approvedBandWithTrack(env, "Crecida", "Rock");
+  // Una banda con multinacional pero menos de 100.000 seguidores sí entra…
+  const band = await approvedBandWithTrack(env, "Crecida", "Rock", { labelStatus: "multinacional", labelName: "Sony Music" });
+  // …pero si el admin comprueba que tiene 120.000, deja de cumplir.
   const res = await adminCall(env, "POST", ["bands", String(band.bandId)], { action: "approve", followers: 120000 });
   assert.equal(res.data.status, "rejected");
   assert.equal((await call(portal.onRequestPost, env, { method: "POST", body: { bandKey: band.bandKey } })).status, 401);
   assert.equal((await call(tracks.onRequestGet, env, {})).data.tracks.length, 0, "sus canciones dejan de ser públicas");
+
+  // Una autogestionada con 120.000 sigue dentro.
+  const indie = await approvedBandWithTrack(env, "Muy Escuchada", "Rock");
+  const ok = await adminCall(env, "POST", ["bands", String(indie.bandId)], { action: "new-key", followers: 120000 });
+  assert.equal(ok.data.status, "approved");
 });
 
 test("acepta el binding R2 con el nombre AUDIO_BUCKET", async () => {

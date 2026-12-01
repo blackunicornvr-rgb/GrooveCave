@@ -52,13 +52,32 @@
   const empty = (text) => el("li", { class: "arena-empty", text });
 
   const renderPending = (data) => {
+    const ELIGIBILITY = { emergente: ["approved", "Emergente (<100.000)"], independiente: ["approved", "Independiente (sin multinacional)"], no_elegible: ["rejected", "No cumple el criterio"] };
+    const LABEL_STATUS = { autogestion: "Autogestionada", indie: "Sello independiente", multinacional: "Multinacional" };
+    const verificationView = (band) => {
+      let report = {};
+      try { report = JSON.parse(band.verification || "{}"); } catch { /* informe ilegible */ }
+      const lines = [];
+      (report.sources || []).forEach((source) => {
+        if (source.source === "deezer") lines.push(`Deezer (${source.matchedBy === "enlace" ? "por su enlace" : "por nombre"}): ${Number(source.fans || 0).toLocaleString("es-ES")} fans · sellos: ${source.labels?.length ? source.labels.join(", ") : "sin datos"}`);
+        if (source.source === "spotify") lines.push(`Spotify: ${Number(source.followers).toLocaleString("es-ES")} seguidores`);
+      });
+      (report.notes || []).forEach((note) => lines.push(`⚠️ ${note}`));
+      if (report.decision) lines.push(`Resultado: ${report.decision}`);
+      return el("div", { class: "verification" }, lines.map((line) => el("p", { text: line })));
+    };
     $("pendingBands").replaceChildren(...(data.bands.length ? data.bands.map((band) => {
       const followers = el("input", { type: "number", min: "0", value: band.followers_count, "aria-label": "Seguidores comprobados" });
+      const [pillClass, pillText] = ELIGIBILITY[band.eligibility] || ["pending", band.eligibility];
       return el("li", { class: "portal-item" },
-        el("header", {}, el("strong", { text: `${band.name} · ${band.genre}` }), el("span", { class: "pill pending", text: `${band.followers_count.toLocaleString("es-ES")} seguidores (${band.followers_source})` })),
+        el("header", {}, el("strong", { text: `${band.name} · ${band.genre}` }), el("span", { class: `pill ${pillClass}`, text: pillText })),
+        el("p", { text: `${band.followers_count.toLocaleString("es-ES")} seguidores (${band.followers_source}; declarados: ${Number(band.followers_declared || 0).toLocaleString("es-ES")}) · ${LABEL_STATUS[band.label_status] || band.label_status}${band.label_name ? `: ${band.label_name}` : ""}` }),
+        verificationView(band),
+        el("div", { class: "portal-actions" }, el("button", { type: "button", class: "button button-small button-dark", text: "↻ Volver a verificar", onclick: act("POST", `bands/${band.id}`, { action: "reverify" }, "Verificación actualizada.") })),
         el("p", { text: [band.city, band.contact_email, fmtDate(band.created_at)].filter(Boolean).join(" · ") }),
         band.bio ? el("p", { text: band.bio }) : null,
-        el("p", {}, band.spotify_url ? el("a", { href: band.spotify_url, target: "_blank", rel: "noopener", class: "inline-link", text: "Spotify" }) : null, " ", band.other_url ? el("a", { href: band.other_url, target: "_blank", rel: "noopener", class: "inline-link", text: "Otro enlace" }) : null),
+        el("p", {}, band.spotify_url ? el("a", { href: band.spotify_url, target: "_blank", rel: "noopener", class: "inline-link", text: "Spotify" }) : null, " ",
+          band.deezer_url ? el("a", { href: band.deezer_url, target: "_blank", rel: "noopener", class: "inline-link", text: "Deezer" }) : null, " ", band.other_url ? el("a", { href: band.other_url, target: "_blank", rel: "noopener", class: "inline-link", text: "Otro enlace" }) : null),
         el("label", { class: "portal-actions" }, "Seguidores comprobados: ", followers),
         reviewButtons(`bands/${band.id}`, () => ({ followers: followers.value })));
     }) : [empty("No hay bandas pendientes.")]));

@@ -29,6 +29,21 @@ globalThis.fetch = async (url, init) => {
   const target = String(url);
   if (target.includes("turnstile")) return Response.json({ success: true, hostname: "localhost" });
   if (target.includes("spotify.com")) return new Response("{}", { status: 503 });
+  if (target.includes("api.deezer.com")) {
+    // Deezer simulado: una banda independiente grande y una homónima famosa.
+    const { pathname, searchParams } = new URL(target);
+    const artists = {
+      777: { name: "Banda Pendiente", nb_fan: 250000, albums: [{ id: 7771, release_date: "2025-09-01", label: "Subterfuge Records" }] },
+      888: { name: "Los Tejados", nb_fan: 1800000, albums: [{ id: 8881, release_date: "2024-02-01", label: "Universal Music Spain" }] }
+    };
+    if (pathname === "/search/artist") return Response.json({ data: Object.entries(artists).filter(([, a]) => a.name.toLowerCase() === searchParams.get("q").toLowerCase()).map(([id, a]) => ({ id: Number(id), name: a.name, nb_fan: a.nb_fan })) });
+    let m = pathname.match(/^\/artist\/(\d+)\/albums$/);
+    if (m) return Response.json({ data: artists[m[1]]?.albums || [] });
+    m = pathname.match(/^\/artist\/(\d+)$/);
+    if (m) return Response.json({ id: Number(m[1]), ...artists[m[1]], link: `https://www.deezer.com/artist/${m[1]}` });
+    m = pathname.match(/^\/album\/(\d+)$/);
+    if (m) return Response.json({ label: Object.values(artists).flatMap((a) => a.albums).find((a) => String(a.id) === m[1])?.label });
+  }
   return realFetch(url, init);
 };
 
@@ -84,11 +99,12 @@ const seed = async (port) => {
   const bands = [["Cables Rojos", "Funk", "Sevilla", 3200], ["Siroco Azul", "Soul", "Valencia", 18400], ["La Cueva Brass", "Afrobeat", "Madrid", 920], ["Prisma Sur", "Funk", "Málaga", 51000]];
   const keys = {};
   for (const [name, genre, city, followers] of bands) {
-    await json("/api/bands", "POST", { name, genre, city, bio: `${genre} desde ${city}.`, email: `${name.replace(/\s/g, "")}@ex.com`, otherUrl: "https://bandcamp.com", followers, consent: true, turnstileToken: "x" });
+    await json("/api/bands", "POST", { name, genre, city, bio: `${genre} desde ${city}.`, email: `${name.replace(/\s/g, "")}@ex.com`, otherUrl: "https://bandcamp.com", followers, labelStatus: "autogestion", consent: true, turnstileToken: "x" });
   }
-  await json("/api/bands", "POST", { name: "Banda Pendiente", genre: "Rock", email: "p@ex.com", otherUrl: "https://bandcamp.com", followers: 700, consent: true, turnstileToken: "x" });
+  await json("/api/bands", "POST", { name: "Banda Pendiente", genre: "Rock", email: "p@ex.com", deezerUrl: "https://www.deezer.com/es/artist/777", followers: 90000, labelStatus: "indie", labelName: "Subterfuge Records", consent: true, turnstileToken: "x" });
+  await json("/api/bands", "POST", { name: "Los Tejados", genre: "Indie Pop", email: "t@ex.com", otherUrl: "https://bandcamp.com/tejados", followers: 1200, labelStatus: "autogestion", consent: true, turnstileToken: "x" });
   const pending = await admin("pending");
-  for (const band of pending.bands.filter((b) => b.name !== "Banda Pendiente")) {
+  for (const band of pending.bands.filter((b) => !["Banda Pendiente", "Los Tejados"].includes(b.name))) {
     keys[band.name] = (await admin(`bands/${band.id}`, { action: "approve" })).bandKey;
     const form = new FormData();
     form.set("bandKey", keys[band.name]); form.set("title", `Directo en ${band.city}`); form.set("genre", band.genre); form.set("rights", "on");

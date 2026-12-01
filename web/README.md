@@ -50,11 +50,11 @@ Además de lo anterior, la plataforma completa necesita:
 
 - `ADMIN_TOKEN`: token largo y aleatorio (mín. 24 caracteres) para entrar en `/admin.html`.
 - `VOTE_SECRET`: otro valor largo y aleatorio para firmar las cookies de votación.
-- `SPOTIFY_CLIENT_ID` y `SPOTIFY_CLIENT_SECRET` (opcionales): credenciales de una app de developer.spotify.com. Si existen, el registro comprueba automáticamente los seguidores del perfil de Spotify y rechaza bandas con más de 100.000. Sin ellas, el límite se valida con el dato declarado y la revisión manual.
+- `SPOTIFY_CLIENT_ID` y `SPOTIFY_CLIENT_SECRET` (opcionales): solo sirven con una app de Spotify con acceso ampliado. Desde febrero de 2026, las apps en modo desarrollo ya no reciben el número de seguidores ni el sello. La verificación principal usa la API pública de Deezer, que no necesita claves.
 
 Puedes generar valores aleatorios con `openssl rand -hex 32`.
 
-**Base de datos:** ejecuta en orden `db/migrations/0002_plataforma.sql` y `db/migrations/0003_perfiles_banda.sql` en la consola de D1 (es aditiva; `db/schema.sql` contiene el esquema completo para bases nuevas).
+**Base de datos:** ejecuta en orden `db/migrations/0002_plataforma.sql` `db/migrations/0003_perfiles_banda.sql` y `db/migrations/0004_criterio_independientes.sql` en la consola de D1 (es aditiva; `db/schema.sql` contiene el esquema completo para bases nuevas).
 
 ## 6. Comprobar el despliegue
 
@@ -84,7 +84,12 @@ Los fondos difuminados usan ilustraciones SVG originales en `web/assets/`, sin d
 
 ## Cómo funciona la plataforma
 
-1. **Registro de bandas** (`#bandas`): solo bandas con menos de 100.000 seguidores. Quedan pendientes hasta que se aprueban en `/admin.html`.
+1. **Registro de bandas** (`#bandas`): entra una banda si tiene **menos de 100.000 seguidores O no tiene contrato con una multinacional** (Universal, Sony, Warner o sus sellos). La comprobación es automática:
+   - Con el enlace de Deezer de la banda se leen sus fans y el sello de sus 6 últimos discos. Si supera los 100.000 y publica con una multinacional, se rechaza al momento.
+   - Si solo se encuentra por nombre, no se rechaza (puede ser otra banda con el mismo nombre): el panel lo marca para revisión.
+   - Si Deezer no responde, se decide con lo declarado y el panel lo indica.
+   - Al inscribirse en un concurso se vuelve a verificar si la última comprobación tiene más de 30 días. El panel también tiene un botón «Volver a verificar».
+   Las bandas quedan pendientes hasta que se aprueban en `/admin.html`.
 2. **Clave de banda:** al aprobar, el panel muestra una clave privada (`gc_…`) una sola vez. Envíasela a la banda; en la base solo se guarda su hash.
 3. **Perfil público** (`/bandas/<nombre>`): cada banda aprobada tiene su página con foto, bio, enlaces (Instagram, YouTube, Bandcamp, web), canciones en cola y su trayectoria en concursos. Se genera en el servidor, así que al compartir el enlace en redes se ve la foto y la descripción.
 4. **Portal de banda** (`/banda.html`): con su clave la banda edita su perfil y su foto, sube canciones (máx. 25 MB, revisadas antes de publicarse), se inscribe en la Banda del Mes y se ofrece para tocar canciones IA ganadoras.

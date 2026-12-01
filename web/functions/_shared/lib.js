@@ -1,7 +1,7 @@
 // Utilidades compartidas por las Pages Functions de GrooveCave.
 // Este archivo no exporta handlers onRequest*, así que no genera ninguna ruta pública.
 
-export const MAX_FOLLOWERS = 100_000;
+export const MAX_FOLLOWERS = 100_000; // umbral a partir del cual se exige no tener contrato con una multinacional
 
 export const GENRES = [
   "Soul", "Funk", "Afrobeat", "Jazz", "Acid Jazz", "Afro Jazz", "Swing", "Reggae",
@@ -220,7 +220,7 @@ export const bandFromKey = async (env, key) => {
     "SELECT * FROM bands WHERE key_hash = ? AND status = 'approved'"
   ).bind(await sha256(key.trim())).first();
   if (!band) throw new HttpError(401, "Clave de banda no válida o banda no aprobada.");
-  if (Number(band.followers_count) > MAX_FOLLOWERS) throw new HttpError(403, "La banda supera el límite de 100.000 seguidores.");
+  if (band.eligibility === "no_elegible") throw new HttpError(403, "La banda ya no cumple el criterio de GrooveCave (más de 100.000 seguidores y contrato con una multinacional).");
   return band;
 };
 
@@ -228,33 +228,6 @@ export const spotifyArtistId = (url) => {
   if (!url) return null;
   const match = String(url).match(/open\.spotify\.com\/(?:intl-[a-z-]+\/)?artist\/([A-Za-z0-9]{22})/);
   return match ? match[1] : null;
-};
-
-// Devuelve el número de seguidores en Spotify o null si no se puede comprobar
-// (sin credenciales, error de la API o campo no disponible). Nunca bloquea el registro por un fallo.
-export const spotifyFollowers = async (env, artistId) => {
-  if (!artistId || !env.SPOTIFY_CLIENT_ID || !env.SPOTIFY_CLIENT_SECRET) return null;
-  try {
-    const tokenResponse = await fetch("https://accounts.spotify.com/api/token", {
-      method: "POST",
-      headers: {
-        Authorization: `Basic ${btoa(`${env.SPOTIFY_CLIENT_ID}:${env.SPOTIFY_CLIENT_SECRET}`)}`,
-        "Content-Type": "application/x-www-form-urlencoded"
-      },
-      body: "grant_type=client_credentials"
-    });
-    if (!tokenResponse.ok) return null;
-    const { access_token: accessToken } = await tokenResponse.json();
-    const artistResponse = await fetch(`https://api.spotify.com/v1/artists/${artistId}`, {
-      headers: { Authorization: `Bearer ${accessToken}` }
-    });
-    if (!artistResponse.ok) return null;
-    const artist = await artistResponse.json();
-    const total = artist?.followers?.total;
-    return Number.isInteger(total) ? total : null;
-  } catch {
-    return null;
-  }
 };
 
 // --- Votantes -------------------------------------------------------------
@@ -364,8 +337,8 @@ export const platformUrl = (value, hosts, field) => {
   return url;
 };
 
-export const PUBLIC_BAND_FIELDS = `id, slug, name, genre, city, bio, spotify_url, other_url, instagram_url, youtube_url,
-  bandcamp_url, website_url, photo_key, followers_count, followers_source`;
+export const PUBLIC_BAND_FIELDS = `id, slug, name, genre, city, bio, spotify_url, deezer_url, other_url, instagram_url, youtube_url,
+  bandcamp_url, website_url, photo_key, followers_count, followers_source, eligibility`;
 
 // Convierte una fila de bands en el objeto público (sin email ni claves).
 export const publicBand = (row) => {
