@@ -54,7 +54,7 @@ Además de lo anterior, la plataforma completa necesita:
 
 Puedes generar valores aleatorios con `openssl rand -hex 32`.
 
-**Base de datos:** ejecuta `db/migrations/0002_plataforma.sql` en la consola de D1 (es aditiva; `db/schema.sql` contiene el esquema completo para bases nuevas).
+**Base de datos:** ejecuta en orden `db/migrations/0002_plataforma.sql` y `db/migrations/0003_perfiles_banda.sql` en la consola de D1 (es aditiva; `db/schema.sql` contiene el esquema completo para bases nuevas).
 
 ## 6. Comprobar el despliegue
 
@@ -86,10 +86,11 @@ Los fondos difuminados usan ilustraciones SVG originales en `web/assets/`, sin d
 
 1. **Registro de bandas** (`#bandas`): solo bandas con menos de 100.000 seguidores. Quedan pendientes hasta que se aprueban en `/admin.html`.
 2. **Clave de banda:** al aprobar, el panel muestra una clave privada (`gc_…`) una sola vez. Envíasela a la banda; en la base solo se guarda su hash.
-3. **Portal de banda** (`/banda.html`): con su clave la banda sube canciones (máx. 25 MB, revisadas antes de publicarse), se inscribe en la Banda del Mes y se ofrece para tocar canciones IA ganadoras.
-4. **Banda del Mes:** se crea el concurso en el panel; las bandas se inscriben con una canción publicada; la comunidad puntúa de 1 a 5. Al cerrarlo, gana la mejor media por género y la mejor absoluta (mínimo 3 valoraciones).
-5. **Concurso de canciones IA:** un concurso por género. Cualquiera envía su canción IA; tras aprobarla entra en votación. Al cerrar, las bandas se ofrecen desde su portal y en el panel se asigna la banda, fecha y sala del directo, que aparece publicado en la web.
-6. **Votos:** cada navegador activa su voto una vez con Turnstile y recibe una cookie firmada (HttpOnly). Máximo 3 sesiones nuevas por conexión al día y límite de peticiones. Es una protección razonable para un MVP, no un sistema de identidad: para premios con valor económico conviene añadir verificación por email o cuentas.
+3. **Perfil público** (`/bandas/<nombre>`): cada banda aprobada tiene su página con foto, bio, enlaces (Instagram, YouTube, Bandcamp, web), canciones en cola y su trayectoria en concursos. Se genera en el servidor, así que al compartir el enlace en redes se ve la foto y la descripción.
+4. **Portal de banda** (`/banda.html`): con su clave la banda edita su perfil y su foto, sube canciones (máx. 25 MB, revisadas antes de publicarse), se inscribe en la Banda del Mes y se ofrece para tocar canciones IA ganadoras.
+5. **Banda del Mes:** se crea el concurso en el panel; las bandas se inscriben con una canción publicada; la comunidad puntúa de 1 a 5. Al cerrarlo, gana la mejor media por género y la mejor absoluta (mínimo 3 valoraciones).
+6. **Concurso de canciones IA:** un concurso por género. Cualquiera envía su canción IA; tras aprobarla entra en votación. Al cerrar, las bandas se ofrecen desde su portal y en el panel se asigna la banda, fecha y sala del directo, que aparece publicado en la web.
+7. **Votos:** cada navegador activa su voto una vez con Turnstile y recibe una cookie firmada (HttpOnly). Máximo 3 sesiones nuevas por conexión al día y límite de peticiones. Es una protección razonable para un MVP, no un sistema de identidad: para premios con valor económico conviene añadir verificación por email o cuentas.
 
 El audio solo se sirve si está aprobado (`/api/audio/…`, con soporte de avance por rangos); el panel de administración puede escuchar lo pendiente con su token.
 

@@ -135,7 +135,8 @@ window.GrooveArena = (() => {
       if (contest.type === "ai_song") {
         box.append(performance
           ? el("div", { class: "performance-card" },
-              el("strong", { text: performance.status === "done" ? `🎸 Tocada en directo por ${performance.band}` : `🎸 La tocará en directo: ${performance.band}` }),
+              el("strong", {}, performance.status === "done" ? "🎸 Tocada en directo por " : "🎸 La tocará en directo: ",
+                el("a", { href: `/bandas/${encodeURIComponent(performance.band_slug)}`, text: performance.band })),
               performance.event_date || performance.venue ? el("span", { text: [fmtDate(performance.event_date), performance.venue].filter(Boolean).join(" · ") }) : null,
               performance.video_url ? el("a", { href: performance.video_url, target: "_blank", rel: "noopener", text: "Ver el directo" }) : null)
           : el("p", { class: "arena-note", text: overall ? "¿Tienes banda? Ofrécete para tocarla en directo desde tu portal de banda." : "" }));
@@ -158,7 +159,9 @@ window.GrooveArena = (() => {
         const scoreLine = el("span", { class: "votes", text: scoreText(entry) });
         const card = el("div", { class: `arena-style-card${isWinner ? " is-winner" : ""}` },
           el("h4", { text: entry.title }),
-          el("p", { class: "meta", text: entry.band ? entry.band.name : `${entryLabel || "Creada por"} ${entry.creator} · ${entry.aiTool}` }),
+          entry.band
+            ? el("p", { class: "meta" }, el("a", { class: "band-link", href: `/bandas/${encodeURIComponent(entry.band.slug)}`, text: entry.band.name }))
+            : el("p", { class: "meta", text: `${entryLabel || "Creada por"} ${entry.creator} · ${entry.aiTool}` }),
           entry.audioUrl ? el("audio", { controls: true, preload: "none", src: entry.audioUrl, class: "entry-audio" }) : null
         );
         if (canVote) {

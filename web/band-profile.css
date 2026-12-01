@@ -1,0 +1,29 @@
+/* Perfil público de banda */
+.profile{padding-bottom:96px}
+.profile-hero{padding:48px 0 32px;background:radial-gradient(circle at 20% 0%,#d9b26d2e,transparent 55%),radial-gradient(circle at 90% 30%,#8fb8a81f,transparent 50%)}
+.profile-hero-inner{display:flex;flex-wrap:wrap;gap:28px;align-items:center}
+.profile-photo{width:180px;height:180px;border-radius:24px;object-fit:cover;flex:none;box-shadow:0 18px 50px #0008;border:1px solid var(--line)}
+.profile-photo-empty{display:grid;place-items:center;font-size:3.2rem;font-weight:900;letter-spacing:-.04em;color:#17130d;background:linear-gradient(135deg,var(--gold),#e0875b)}
+.profile-headline{flex:1 1 280px;min-width:0}
+.profile-headline h1{margin:6px 0 4px;font-size:clamp(2.2rem,6vw,4rem);line-height:1;letter-spacing:-.05em;overflow-wrap:anywhere}
+.profile-place{margin:0;font-size:1.05rem;color:var(--text)}
+.profile-followers{margin:4px 0 0;color:var(--muted);font-size:.92rem}
+.profile-actions{display:flex;flex-wrap:wrap;gap:10px;margin-top:18px}
+.profile-links{display:flex;flex-wrap:wrap;gap:8px;margin-top:16px}
+.profile-link{padding:6px 14px;border-radius:999px;border:1px solid var(--line);color:var(--gold-light);font-weight:700;font-size:.9rem;background:#ffffff08}
+.profile-link:hover{border-color:var(--gold)}
+.profile-body{display:grid;gap:4px}
+.profile-tracks{display:grid;gap:8px;margin:0;padding:0;list-style:none}
+.profile-track{display:flex;gap:14px;align-items:center;width:100%;padding:12px 14px;border-radius:12px;border:1px solid var(--line);background:#11151a;color:var(--text);text-align:left;cursor:pointer;font:inherit}
+.profile-track:hover,.profile-track.is-playing{border-color:var(--gold)}
+.profile-track-icon{display:grid;place-items:center;width:38px;height:38px;flex:none;border-radius:50%;background:var(--gold);color:#17130d;font-weight:900}
+.profile-track-text{display:grid;min-width:0}
+.profile-track-text strong{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.profile-track-text span{color:var(--muted);font-size:.85rem}
+.profile-player{margin-top:14px}
+.profile-player audio{width:100%}
+.profile-now{margin:0 0 6px;color:var(--gold-light);font-weight:700}
+.profile-bio{white-space:pre-line;margin:0;line-height:1.65}
+.profile-empty{padding:80px 0;text-align:center}
+.profile-share-msg{min-height:1.4em;color:var(--gold-light)}
+@media (max-width:560px){.profile-hero-inner{justify-content:center;text-align:center}.profile-actions,.profile-links{justify-content:center}.profile-photo{width:150px;height:150px}}
