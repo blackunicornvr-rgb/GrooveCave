@@ -26,6 +26,7 @@
     else play(index);
   }));
   audio?.addEventListener("ended", () => { if (current + 1 < buttons.length) play(current + 1); });
+  if (audio && window.GrooveListener) window.GrooveListener.trackPlays(audio, () => (current >= 0 ? Number(buttons[current].dataset.trackId) : null));
   document.querySelector("[data-play-all]")?.addEventListener("click", () => play(0));
 
   const share = document.querySelector("[data-share]");

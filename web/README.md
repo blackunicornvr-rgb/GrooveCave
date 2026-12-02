@@ -54,7 +54,27 @@ Además de lo anterior, la plataforma completa necesita:
 
 Puedes generar valores aleatorios con `openssl rand -hex 32`.
 
-**Base de datos:** ejecuta en orden `db/migrations/0002_plataforma.sql` `db/migrations/0003_perfiles_banda.sql` y `db/migrations/0004_criterio_independientes.sql` en la consola de D1 (es aditiva; `db/schema.sql` contiene el esquema completo para bases nuevas).
+**Tienda (opcional, para cobrar con tarjeta):**
+
+- `STRIPE_SECRET_KEY` (secret): clave secreta de tu cuenta de Stripe (`sk_live_…`, o `sk_test_…` para pruebas).
+- `STRIPE_WEBHOOK_SECRET` (secret): en Stripe → Developers → Webhooks, crea un endpoint `https://<tu-dominio>/api/shop/webhook` con los eventos `checkout.session.completed` y `checkout.session.expired`, y copia su «Signing secret» (`whsec_…`).
+- `COMMISSION_PERCENT` (texto, opcional): comisión de GrooveCave por venta. Por defecto es el 10%.
+
+Sin Stripe, el botón «Comprar» lleva al enlace de compra externo que ponga cada banda (Bandcamp, su web…).
+
+**Emails automáticos (opcional, recomendado):** se envían con [Resend](https://resend.com), que tiene plan gratuito. Verifica tu dominio en Resend y añade:
+
+- `RESEND_API_KEY` (secret).
+- `MAIL_FROM` (texto): por ejemplo `GrooveCave <hola@tudominio.es>`.
+
+Con ellos se envían automáticamente la clave a cada banda aprobada, el aviso de pedido nuevo a la banda y el enlace para que un oyente restablezca su contraseña. Sin ellos, el panel te muestra la clave para enviarla a mano y puede generar enlaces de recuperación para los oyentes.
+
+## Antes de abrir al público
+
+1. **Datos legales:** rellena `web/legal/datos-titular.js` (titular, NIF, domicilio y email). Hasta entonces, las páginas legales muestran esos datos resaltados como «pendiente». Los textos son una base razonable para España (RGPD, LOPDGDD, LSSI y ley de consumidores), pero conviene que los revise un profesional, sobre todo las condiciones de venta si activas Stripe.
+2. **Imagen al compartir:** la portada usa `https://groovecave.pages.dev/assets/og-groovecave.png`. Si usas un dominio propio, cambia esa URL en `index.html`.
+
+**Base de datos:** ejecuta en orden `db/migrations/0002_plataforma.sql` `db/migrations/0003_perfiles_banda.sql`, `db/migrations/0004_criterio_independientes.sql` `db/migrations/0005_tienda_oyentes_estadisticas.sql` y `db/migrations/0006_recuperar_contrasena.sql` en la consola de D1 (es aditiva; `db/schema.sql` contiene el esquema completo para bases nuevas).
 
 ## 6. Comprobar el despliegue
 
@@ -109,3 +129,21 @@ node tests/dev-server.mjs --seed      # web + API en http://localhost:8788 con d
 ```
 
 El servidor local simula D1, R2, Turnstile y Spotify. El token de admin local se muestra al arrancar.
+
+## Cuentas de oyente, tienda y estadísticas
+
+- **Cuentas de oyente** (`/cuenta.html`): registro con email y contraseña (PBKDF2, sesión con cookie HttpOnly de 30 días). Permiten guardar favoritos (♡), seguir bandas, crear listas y votar en los concursos sin repetir la comprobación anti-spam: cada cuenta vale un solo voto por entrada. El oyente puede borrar su cuenta y todos sus datos.
+- **Tienda** (`/tienda.html` y en cada perfil de banda): cada banda gestiona sus productos desde su portal (precio, stock, foto, enlace externo). Con Stripe, GrooveCave cobra, guarda la dirección de envío y la banda ve el pedido en su portal para enviarlo. En el panel de administración ves lo que debes a cada banda (venta menos comisión) y lo marcas como pagado.
+- **Estadísticas** (portal de banda): escuchas (cuentan a partir de 30 segundos, una por persona, canción y día), visitas al perfil (sin contar bots de redes sociales), seguidores en GrooveCave, favoritos por canción y ventas. Se guardan agregadas por día, sin datos personales.
+
+## Estructura de la app (diseño «cueva cálida»)
+
+La web pública es una app de una sola página (`web/index.html` + `web/app/`). La música sigue sonando mientras navegas.
+
+- `app/design.css`: sistema de diseño (colores, tipografía Bricolage Grotesque + Inter, grano, componentes, versión móvil).
+- `app/core.js`: rutas sin recarga, utilidades, portadas generadas y color de cada banda sacado de su foto.
+- `app/player.js`: reproductor con cola, aleatorio, repetir, pantalla completa, controles en la pantalla de bloqueo (Media Session), atajos de teclado (espacio, ←/→, Mayús+←/→, L, /) y el punto donde te quedaste.
+- `app/views.js` y `app/components.js`: pantallas de Inicio, Buscar, Género, Banda, Biblioteca, Concursos, Tienda y Para bandas.
+- Rutas: `/`, `/buscar`, `/genero/<género>`, `/bandas/<nombre>`, `/biblioteca`, `/concursos`, `/tienda`, `/para-bandas`. Cloudflare Pages sirve `index.html` en cualquier ruta sin archivo (modo SPA), así que **no debe existir un `404.html`** en `web/`.
+- `/bandas/<nombre>` lo genera una Function que devuelve la app con el perfil ya cargado y las etiquetas para compartir en redes.
+- Las páginas `cuenta.html` (recuperar o borrar la cuenta), `banda.html` (portal), `admin.html` y `legal/` se mantienen aparte con la misma estética (`app/bridge.css`).

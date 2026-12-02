@@ -11,9 +11,12 @@
     <link rel="stylesheet" href="styles.css" />
     <link rel="stylesheet" href="contest.css" />
     <link rel="stylesheet" href="app.css" />
+    <link rel="stylesheet" href="listener.css" />
+      <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,800&family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+    <link rel="stylesheet" href="/app/bridge.css" />
   </head>
   <body>
-    <header class="topbar"><div class="container nav"><a class="brand" href="index.html"><span class="brand-mark">🦇</span><span>GrooveCave</span></a><a class="button button-small button-dark" href="index.html#bandas">Volver</a></div></header>
+    <header class="topbar"><div class="container nav"><a class="brand" href="/"><span class="brand-mark">🦇</span><span>GrooveCave</span></a><a class="button button-small button-dark" href="/para-bandas">Volver</a></div></header>
     <main class="portal"><div class="container">
       <p class="eyebrow">Portal de banda</p>
       <h1>Tu espacio en GrooveCave</h1>
@@ -25,6 +28,19 @@
       </section>
       <div id="bandArea" hidden>
         <section class="portal-panel"><h2 id="bandName"></h2><p id="bandMeta"></p><button class="button button-small button-dark" type="button" id="logout">Salir</button></section>
+        <section class="portal-panel" id="statsPanel"><h2>Estadísticas</h2>
+          <div class="stat-cards" id="statCards"></div>
+          <div class="stat-chart-wrap"><p class="arena-note">Escuchas por día · últimos 30 días</p><div class="stat-chart" id="statChart" role="img" aria-label="Gráfica de escuchas por día"></div></div>
+          <table class="stat-table"><thead><tr><th>Canción</th><th>Escuchas 30 días</th><th>Total</th><th>♥</th></tr></thead><tbody id="statTracks"></tbody></table>
+          <p class="arena-note">Una escucha cuenta cuando alguien oye al menos 30 segundos (una vez por persona, canción y día).</p>
+        </section>
+        <section class="portal-panel" id="shopPanel"><h2>Tienda</h2>
+          <p class="arena-note" id="shopInfo"></p>
+          <form id="productForm" class="waitlist-form product-form"><input type="hidden" name="productId" /><label>Producto<input name="title" maxlength="100" placeholder="Camiseta «Directo en Triana»" required /></label><label>Descripción<textarea name="description" rows="2" maxlength="1000" placeholder="Tallas, material, edición limitada…"></textarea></label><div class="form-row"><label>Precio (€)<input name="price" inputmode="decimal" placeholder="20" required /></label><label>Stock (vacío = sin límite)<input name="stock" type="number" min="0" /></label></div><label>Enlace de compra externo (opcional)<input type="url" name="externalUrl" maxlength="500" placeholder="https://…bandcamp.com/merch" /></label><div class="portal-actions"><button class="button button-primary" type="submit" id="productSubmit">Añadir producto</button><button class="button button-dark" type="button" id="productCancel" hidden>Cancelar edición</button></div><p class="form-message" id="productMessage" aria-live="polite"></p></form>
+          <ul class="portal-list" id="productList"></ul>
+          <h3 class="subhead">Pedidos</h3>
+          <ul class="portal-list" id="orderList"></ul>
+        </section>
         <section class="portal-panel" id="profilePanel"><h2>Tu perfil público</h2>
           <p>Así te ven los oyentes: <a class="inline-link" id="profileLink" href="#" target="_blank" rel="noopener">abrir mi perfil</a>. Comparte ese enlace en tus redes.</p>
           <div class="portal-grid">
@@ -34,7 +50,7 @@
         </section>
         <div class="portal-grid">
           <section class="portal-panel"><h2>Sube una canción</h2>
-            <form id="trackUpload" class="waitlist-form" enctype="multipart/form-data"><label>Título<input type="text" name="title" maxlength="120" required /></label><label>Género<select name="genre" data-genres required></select></label><label>Archivo de audio (máx. 25 MB)<input type="file" name="file" accept="audio/*" required /></label><label class="consent"><input type="checkbox" name="rights" required />Confirmo que la banda tiene todos los derechos de esta grabación y autoriza su reproducción en GrooveCave.</label><button class="button button-primary full-width" type="submit">Subir canción</button><p class="form-message" id="uploadMessage" aria-live="polite"></p></form>
+            <form id="trackUpload" class="waitlist-form" enctype="multipart/form-data"><label>Título<input type="text" name="title" maxlength="120" required /></label><label>Género<select name="genre" data-genres required></select></label><label>Archivo de audio (máx. 25 MB)<input type="file" name="file" accept="audio/*" required /></label><label class="consent"><input type="checkbox" name="rights" required /><span>Confirmo que la banda tiene todos los derechos de esta grabación y autoriza su reproducción en GrooveCave.</span></label><button class="button button-primary full-width" type="submit">Subir canción</button><p class="form-message" id="uploadMessage" aria-live="polite"></p></form>
           </section>
           <section class="portal-panel"><h2>Tus canciones</h2><ul class="portal-list" id="trackList"></ul></section>
         </div>
@@ -42,6 +58,7 @@
         <section class="portal-panel"><h2>Tocar en directo una canción IA ganadora</h2><p>Ofreceos para interpretar en concierto la canción ganadora de un concurso IA. El equipo elegirá una banda por canción.</p><ul class="portal-list" id="aiWinnerList"></ul></section>
       </div>
     </div></main>
+    <footer class="footer"><div class="container footer-inner"><nav class="footer-links" aria-label="Información legal"><a href="/legal/aviso-legal.html">Aviso legal</a><a href="/legal/privacidad.html">Privacidad</a><a href="/legal/cookies.html">Cookies</a><a href="/legal/condiciones-venta.html">Condiciones de venta</a><a href="/legal/bases-concursos.html">Bases de los concursos</a></nav></div></footer>
     <script src="arena-core.js"></script>
     <script src="portal.js"></script>
   </body>

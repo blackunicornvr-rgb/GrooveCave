@@ -235,6 +235,18 @@ export const spotifyArtistId = (url) => {
 export const VOTER_COOKIE = "gc_voter";
 
 export const readVoter = async (env, request) => {
+  // Con una cuenta iniciada, el votante es la cuenta: un voto por entrada y persona registrada.
+  const { readListener } = await import("./accounts.js");
+  const listener = await readListener(env, request);
+  if (listener) {
+    const existing = await env.GROOVECAVE_DB.prepare("SELECT id FROM voters WHERE listener_id = ?").bind(listener.id).first();
+    if (existing) return existing.id;
+    const id = randomToken(16);
+    await env.GROOVECAVE_DB.prepare(
+      "INSERT INTO voters (id, ip_hash, listener_id) VALUES (?, 'cuenta', ?) ON CONFLICT DO NOTHING"
+    ).bind(id, listener.id).run();
+    return (await env.GROOVECAVE_DB.prepare("SELECT id FROM voters WHERE listener_id = ?").bind(listener.id).first())?.id || null;
+  }
   if (!env.VOTE_SECRET) return null;
   const cookie = request.headers.get("Cookie") || "";
   const match = cookie.match(/(?:^|;\s*)gc_voter=([a-f0-9]{32})\.([a-f0-9]{64})/);
@@ -315,6 +327,7 @@ export const sniffImage = (bytes) => {
 };
 
 export const storeImage = async (env, prefix, file) => {
+  // prefix: "bands/<id>" o "products/<id>"
   if (!env.GROOVECAVE_AUDIO) throw new HttpError(503, "El almacenamiento no está configurado todavía.");
   if (!file || typeof file === "string" || typeof file.arrayBuffer !== "function") throw new HttpError(400, "Adjunta una imagen.");
   if (file.size <= 0 || file.size > MAX_IMAGE_BYTES) throw new HttpError(413, "La imagen debe pesar como máximo 3 MB.");
@@ -399,9 +412,18 @@ export const loadBandProfile = async (env, slug) => {
   const { results } = await env.GROOVECAVE_DB.prepare(
     "SELECT id, title, genre, r2_key FROM tracks WHERE band_id = ? AND status = 'approved' ORDER BY COALESCE(reviewed_at, created_at) DESC"
   ).bind(band.id).all();
+  const [products, follows] = await Promise.all([
+    env.GROOVECAVE_DB.prepare(
+      "SELECT id, title, description, price_cents, currency, image_key, stock, external_url FROM products WHERE band_id = ? AND status = 'active' ORDER BY created_at DESC"
+    ).bind(band.id).all(),
+    env.GROOVECAVE_DB.prepare("SELECT COUNT(*) AS n FROM band_follows WHERE band_id = ?").bind(band.id).first()
+  ]);
   return {
-    band: publicBand(band),
+    band: { ...publicBand(band), grooveFollowers: Number(follows?.n || 0) },
     tracks: results.map(({ r2_key: key, ...track }) => ({ ...track, audioUrl: `/api/audio/${key}` })),
+    products: products.results.map(({ image_key: key, ...product }) => ({
+      ...product, imageUrl: key ? `/api/images/${key.replace(/^images\//, "")}` : null, soldOut: product.stock === 0
+    })),
     history: await bandHistory(env, band.id)
   };
 };

@@ -1,0 +1,60 @@
+<!DOCTYPE html>
+<html lang="es">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="robots" content="noindex" />
+    <title>Mi cuenta | GrooveCave</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet" />
+    <link rel="stylesheet" href="styles.css" />
+    <link rel="stylesheet" href="app.css" />
+    <link rel="stylesheet" href="listener.css" />
+    <script src="https://challenges.cloudflare.com/turnstile/v0/api.js" async defer></script>
+      <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,800&family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+    <link rel="stylesheet" href="/app/bridge.css" />
+  </head>
+  <body>
+    <header class="topbar"><div class="container nav"><a class="brand" href="/"><span class="brand-mark">🦇</span><span>GrooveCave</span></a><span class="nav-actions"><a class="button button-small button-dark" href="/tienda">Tienda</a><a class="button button-small button-dark" href="/">Escuchar</a></span></div></header>
+    <main class="portal"><div class="container">
+      <section class="portal-panel" id="resetPanel" hidden><h2>Elige una contraseña nueva</h2>
+        <form id="resetForm" class="waitlist-form"><label>Nueva contraseña (mínimo 8 caracteres)<input type="password" name="password" minlength="8" autocomplete="new-password" required /></label><button class="button button-primary full-width" type="submit">Guardar y entrar</button><p class="form-message" id="resetMessage" aria-live="polite"></p></form>
+      </section>
+      <div id="guest">
+        <p class="eyebrow">Cuenta de oyente</p>
+        <h1>Guarda la música que te gusta</h1>
+        <p class="lead-small">Con tu cuenta gratuita guardas favoritos, sigues a tus bandas, creas listas y votas en los concursos sin repetir comprobaciones.</p>
+        <div class="portal-grid">
+          <section class="portal-panel"><h2>Entrar</h2>
+            <form id="loginForm" class="waitlist-form"><label>Email<input type="email" name="email" autocomplete="email" required /></label><label>Contraseña<input type="password" name="password" autocomplete="current-password" required /></label><button class="button button-primary full-width" type="submit">Entrar</button><p class="form-message" id="loginMessage" aria-live="polite"></p></form>
+            <details class="forgot"><summary>¿Has olvidado tu contraseña?</summary><form id="forgotForm" class="portal-actions"><input type="email" name="email" autocomplete="email" placeholder="Tu email" aria-label="Tu email" required /><button class="button button-small button-dark" type="submit">Enviar enlace</button></form><p class="form-message" id="forgotMessage" aria-live="polite"></p></details>
+          </section>
+          <section class="portal-panel"><h2>Crear cuenta</h2>
+            <form id="registerForm" class="waitlist-form"><label>Tu nombre<input type="text" name="displayName" maxlength="60" autocomplete="nickname" required /></label><label>Email<input type="email" name="email" autocomplete="email" required /></label><label>Contraseña (mínimo 8 caracteres)<input type="password" name="password" minlength="8" autocomplete="new-password" required /></label><label class="consent"><input type="checkbox" name="consent" required /><span>He leído y acepto la <a class="inline-link" href="/legal/privacidad.html" target="_blank">información de privacidad</a>.</span></label><div class="turnstile-wrap"><div class="cf-turnstile" data-sitekey="0x4AAAAAAF_DP8Ss630qEKZN" data-theme="dark"></div></div><button class="button button-primary full-width" type="submit">Crear cuenta</button><p class="form-message" id="registerMessage" aria-live="polite"></p></form>
+          </section>
+        </div>
+      </div>
+      <div id="member" hidden>
+        <p class="eyebrow">Tu biblioteca</p>
+        <h1 id="hello">Hola</h1>
+        <div class="library-player" id="libraryPlayer" hidden><p class="profile-now" id="nowPlaying" aria-live="polite"></p><audio controls preload="none" id="libraryAudio"></audio></div>
+        <section class="portal-panel"><h2>♥ Favoritos</h2><ul class="lib-tracks" id="favList"></ul></section>
+        <section class="portal-panel"><h2>Tus listas</h2>
+          <form class="portal-actions" id="newPlaylist"><input name="title" maxlength="80" placeholder="Nombre de la nueva lista" aria-label="Nombre de la nueva lista" required /><button class="button button-small button-primary" type="submit">Crear lista</button></form>
+          <div id="playlists" class="lib-playlists"></div>
+        </section>
+        <section class="portal-panel"><h2>Bandas que sigues</h2><div class="band-grid" id="followList"></div></section>
+        <section class="portal-panel"><h2>Cuenta</h2>
+          <p id="accountEmail" class="arena-note"></p>
+          <div class="portal-actions"><button class="button button-small button-dark" type="button" id="logout">Cerrar sesión</button></div>
+          <details class="danger-zone"><summary>Borrar mi cuenta</summary><form class="portal-actions" id="deleteForm"><input type="password" name="password" placeholder="Tu contraseña" aria-label="Contraseña para confirmar" required /><button class="button button-small button-dark" type="submit">Borrar definitivamente</button></form><p class="arena-note">Se borran tu cuenta, favoritos, listas y bandas seguidas. No se puede deshacer.</p></details>
+          <p class="form-message" id="accountMessage" aria-live="polite"></p>
+        </section>
+      </div>
+    </div></main>
+    <footer class="footer"><div class="container footer-inner"><nav class="footer-links" aria-label="Información legal"><a href="/legal/aviso-legal.html">Aviso legal</a><a href="/legal/privacidad.html">Privacidad</a><a href="/legal/cookies.html">Cookies</a><a href="/legal/condiciones-venta.html">Condiciones de venta</a><a href="/legal/bases-concursos.html">Bases de los concursos</a></nav></div></footer>
+    <script src="listener.js"></script>
+    <script src="cuenta.js"></script>
+  </body>
+</html>

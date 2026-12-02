@@ -8,9 +8,12 @@
     <link rel="stylesheet" href="styles.css" />
     <link rel="stylesheet" href="contest.css" />
     <link rel="stylesheet" href="app.css" />
+    <link rel="stylesheet" href="listener.css" />
+      <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,800&family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+    <link rel="stylesheet" href="/app/bridge.css" />
   </head>
   <body>
-    <header class="topbar"><div class="container nav"><a class="brand" href="index.html"><span class="brand-mark">🦇</span><span>GrooveCave · Admin</span></a><button class="button button-small button-dark" type="button" id="adminLogout" hidden>Salir</button></div></header>
+    <header class="topbar"><div class="container nav"><a class="brand" href="/"><span class="brand-mark">🦇</span><span>GrooveCave · Admin</span></a><button class="button button-small button-dark" type="button" id="adminLogout" hidden>Salir</button></div></header>
     <main class="portal"><div class="container">
       <h1>Panel de administración</h1>
       <section class="portal-panel" id="adminLogin">
@@ -22,7 +25,12 @@
       <div id="adminArea" hidden>
         <p class="form-message" id="adminMessage" aria-live="polite"></p>
         <div id="newKey" hidden class="portal-panel"><h2>Clave de banda generada</h2><p>Cópiala y envíasela a la banda por email. No se volverá a mostrar.</p><p id="newKeyFor"></p><div class="key-box" id="newKeyValue"></div></div>
+        <div class="stat-cards" id="overview"></div>
         <section class="portal-panel"><h2>Bandas pendientes</h2><ul class="portal-list" id="pendingBands"></ul></section>
+        <section class="portal-panel"><h2>Todas las bandas</h2>
+          <form class="portal-actions" id="bandSearch"><input type="search" name="q" placeholder="Nombre, email o ciudad" aria-label="Buscar bandas" /><select name="status" aria-label="Estado"><option value="">Todas</option><option value="approved">Aprobadas</option><option value="pending">Pendientes</option><option value="rejected">Rechazadas o suspendidas</option></select><button class="button button-small button-primary" type="submit">Buscar</button></form>
+          <ul class="portal-list" id="bandList"></ul>
+        </section>
         <section class="portal-panel"><h2>Canciones pendientes</h2><ul class="portal-list" id="pendingTracks"></ul></section>
         <section class="portal-panel"><h2>Canciones IA pendientes</h2><ul class="portal-list" id="pendingAi"></ul></section>
         <section class="portal-panel"><h2>Bandas que quieren tocar una canción IA ganadora</h2><ul class="portal-list" id="applications"></ul></section>
@@ -30,6 +38,17 @@
           <form class="waitlist-form" id="contestForm"><label>Tipo<select name="type" required><option value="band_month">Banda del Mes</option><option value="ai_song">Canción IA por género</option></select></label><label>Título<input name="title" maxlength="120" required placeholder="Banda del Mes · Enero 2027" /></label><label>Género (obligatorio para concursos IA)<select name="genre" data-genres><option value="">—</option></select></label><label>Descripción / bases<textarea name="description" rows="3" maxlength="2000"></textarea></label><label>Apertura de votaciones (tu hora local)<input type="datetime-local" name="opensAt" required /></label><label>Cierre (tu hora local)<input type="datetime-local" name="closesAt" required /></label><button class="button button-primary full-width" type="submit">Crear concurso</button></form>
         </section>
         <section class="portal-panel"><h2>Concursos</h2><ul class="portal-list" id="contestList"></ul></section>
+        <section class="portal-panel"><h2>Tienda</h2>
+          <p class="arena-note" id="shopStatus"></p>
+          <h3 class="subhead">Pendiente de pagar a las bandas</h3><ul class="portal-list" id="owedList"></ul>
+          <h3 class="subhead">Pedidos</h3><ul class="portal-list" id="ordersList"></ul>
+          <h3 class="subhead">Productos</h3><ul class="portal-list" id="productsAdmin"></ul>
+        </section>
+        <section class="portal-panel"><h2>Soporte a oyentes</h2>
+          <p class="arena-note">Si un oyente no puede recuperar su contraseña (por ejemplo, si no hay email configurado), genera aquí un enlace y envíaselo.</p>
+          <form class="portal-actions" id="resetLinkForm"><input type="email" name="email" placeholder="Email del oyente" aria-label="Email del oyente" required /><button class="button button-small button-primary" type="submit">Generar enlace</button></form>
+          <p class="key-box" id="resetLinkOut" aria-live="polite"></p>
+        </section>
         <section class="portal-panel"><h2>Lista de espera</h2><ul class="portal-list" id="waitlist"></ul></section>
       </div>
     </div></main>
