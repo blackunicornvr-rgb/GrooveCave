@@ -22,7 +22,9 @@ import { emailEnabled, sendEmail } from "../../_shared/email.js";
 // POST /api/me/playlists            { title }
 // POST /api/me/playlists/:id        { action: rename|delete|add|remove, title?, trackId? }
 
-const publicTrack = ({ r2_key: key, ...track }) => ({ ...track, audioUrl: `/api/audio/${key}` });
+const publicTrack = ({ r2_key: key, photo_key: photo, ...track }) => ({
+  ...track, audioUrl: `/api/audio/${key}`, photoUrl: photo ? `/api/images/${photo.replace(/^images\//, "")}` : null
+});
 
 const summary = async (env, listener) => {
   const db = env.GROOVECAVE_DB;
@@ -41,7 +43,7 @@ const summary = async (env, listener) => {
   };
 };
 
-const TRACK_FIELDS = `t.id, t.title, t.genre, t.r2_key, b.name AS band, b.slug AS band_slug`;
+const TRACK_FIELDS = `t.id, t.title, t.genre, t.r2_key, b.name AS band, b.slug AS band_slug, b.photo_key`;
 const VISIBLE = `t.status = 'approved' AND b.status = 'approved'`;
 
 const ownPlaylist = async (env, listener, id) => {

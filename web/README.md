@@ -135,3 +135,15 @@ El servidor local simula D1, R2, Turnstile y Spotify. El token de admin local se
 - **Cuentas de oyente** (`/cuenta.html`): registro con email y contraseña (PBKDF2, sesión con cookie HttpOnly de 30 días). Permiten guardar favoritos (♡), seguir bandas, crear listas y votar en los concursos sin repetir la comprobación anti-spam: cada cuenta vale un solo voto por entrada. El oyente puede borrar su cuenta y todos sus datos.
 - **Tienda** (`/tienda.html` y en cada perfil de banda): cada banda gestiona sus productos desde su portal (precio, stock, foto, enlace externo). Con Stripe, GrooveCave cobra, guarda la dirección de envío y la banda ve el pedido en su portal para enviarlo. En el panel de administración ves lo que debes a cada banda (venta menos comisión) y lo marcas como pagado.
 - **Estadísticas** (portal de banda): escuchas (cuentan a partir de 30 segundos, una por persona, canción y día), visitas al perfil (sin contar bots de redes sociales), seguidores en GrooveCave, favoritos por canción y ventas. Se guardan agregadas por día, sin datos personales.
+
+## Estructura de la app (diseño «cueva cálida»)
+
+La web pública es una app de una sola página (`web/index.html` + `web/app/`). La música sigue sonando mientras navegas.
+
+- `app/design.css`: sistema de diseño (colores, tipografía Bricolage Grotesque + Inter, grano, componentes, versión móvil).
+- `app/core.js`: rutas sin recarga, utilidades, portadas generadas y color de cada banda sacado de su foto.
+- `app/player.js`: reproductor con cola, aleatorio, repetir, pantalla completa, controles en la pantalla de bloqueo (Media Session), atajos de teclado (espacio, ←/→, Mayús+←/→, L, /) y el punto donde te quedaste.
+- `app/views.js` y `app/components.js`: pantallas de Inicio, Buscar, Género, Banda, Biblioteca, Concursos, Tienda y Para bandas.
+- Rutas: `/`, `/buscar`, `/genero/<género>`, `/bandas/<nombre>`, `/biblioteca`, `/concursos`, `/tienda`, `/para-bandas`. Cloudflare Pages sirve `index.html` en cualquier ruta sin archivo (modo SPA), así que **no debe existir un `404.html`** en `web/`.
+- `/bandas/<nombre>` lo genera una Function que devuelve la app con el perfil ya cargado y las etiquetas para compartir en redes.
+- Las páginas `cuenta.html` (recuperar o borrar la cuenta), `banda.html` (portal), `admin.html` y `legal/` se mantienen aparte con la misma estética (`app/bridge.css`).

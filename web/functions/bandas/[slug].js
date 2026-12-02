@@ -151,5 +151,43 @@ export const onRequestGet = async ({ params, env, request }) => {
       <p class="profile-share-msg" aria-live="polite"></p>
     </div>`;
 
-  return page({ title: `${band.name} | GrooveCave`, description, image: band.photoUrl ? `${origin}${band.photoUrl}` : null, url, body });
+  const title = `${band.name} | GrooveCave`;
+  const image = band.photoUrl ? `${origin}${band.photoUrl}` : `${origin}/assets/og-groovecave.png`;
+  // Con la app disponible, se sirve la app completa con el perfil ya cargado (la música no se corta al navegar)
+  // y las etiquetas para buscadores y redes sociales. Sin ella, la página independiente de siempre.
+  if (env.ASSETS) {
+    try {
+      const shell = await env.ASSETS.fetch(new Request(`${origin}/`));
+      if (shell.ok) {
+        const html = (await shell.text())
+          .replace(/<title>[^<]*<\/title>/, () => `<title>${esc(title)}</title>`)
+          .replace(/<meta name="description"[^>]*>/, () => `<meta name="description" content="${esc(description)}" />`)
+          .replace(/<!--SSR_HEAD-->[\s\S]*?<!--\/SSR_HEAD-->/, () => `
+    <meta property="og:type" content="profile" />
+    <meta property="og:site_name" content="GrooveCave" />
+    <meta property="og:title" content="${esc(title)}" />
+    <meta property="og:description" content="${esc(description)}" />
+    <meta property="og:url" content="${esc(url)}" />
+    <meta property="og:image" content="${esc(image)}" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <link rel="canonical" href="${esc(url)}" />`)
+          .replace(/<!--SSR_BODY-->[\s\S]*?<!--\/SSR_BODY-->/, () => `<div class="ssr">${body}</div><script type="application/json" id="gc-initial">${JSON.stringify(profile).replace(/</g, "\\u003c")}</script>`);
+        return new Response(html, {
+          headers: {
+            "Content-Type": "text/html; charset=utf-8",
+            "Cache-Control": "public, max-age=60",
+            "X-Content-Type-Options": "nosniff",
+            "Referrer-Policy": "strict-origin-when-cross-origin",
+            "X-Frame-Options": "DENY",
+            "Content-Security-Policy": APP_CSP
+          }
+        });
+      }
+    } catch (error) {
+      console.error("app shell failed", error);
+    }
+  }
+  return page({ title, description, image, url, body });
 };
+
+const APP_CSP = "default-src 'self'; script-src 'self' https://challenges.cloudflare.com; frame-src https://challenges.cloudflare.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: blob:; media-src 'self' blob: data:; connect-src 'self'; form-action 'self'; base-uri 'self'; frame-ancestors 'none'";

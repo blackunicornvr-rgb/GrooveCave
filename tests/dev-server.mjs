@@ -52,12 +52,22 @@ globalThis.fetch = async (url, init) => {
 };
 
 const ADMIN = "admin-local-groovecave-0123456789";
+const webRoot = new URL("../web/", import.meta.url).pathname;
+// Imita env.ASSETS de Cloudflare Pages (archivos estáticos).
+const ASSETS = {
+  fetch: async (request) => {
+    const { pathname } = new URL(request.url);
+    try { return new Response(await readFile(join(webRoot, pathname === "/" ? "index.html" : pathname)), { headers: { "Content-Type": "text/html; charset=utf-8" } }); }
+    catch { return new Response("Not found", { status: 404 }); }
+  }
+};
 const env = {
+  ASSETS,
   GROOVECAVE_DB: new D1(), GROOVECAVE_AUDIO: new R2(),
   TURNSTILE_SECRET_KEY: "local", TURNSTILE_SITE_KEY: "local", ADMIN_TOKEN: ADMIN, VOTE_SECRET: "voto-local-groovecave-0123456789"
 };
 
-const types = { ".html": "text/html; charset=utf-8", ".css": "text/css", ".js": "text/javascript", ".svg": "image/svg+xml" };
+const types = { ".html": "text/html; charset=utf-8", ".css": "text/css", ".js": "text/javascript", ".svg": "image/svg+xml", ".png": "image/png", ".txt": "text/plain" };
 
 const toRequest = async (req, port) => {
   const chunks = [];
@@ -181,8 +191,12 @@ createServer(async (req, res) => {
     if (url.pathname.startsWith("/api/") || url.pathname.startsWith("/bandas/")) {
       response = await callApi(await toRequest(req, port));
     } else {
-      const file = normalize(join(new URL("../web/", import.meta.url).pathname, url.pathname === "/" ? "index.html" : url.pathname));
+      let file = normalize(join(webRoot, url.pathname === "/" ? "index.html" : url.pathname));
       if (!file.includes("/web/") || file.includes("/functions/")) throw Object.assign(new Error(), { code: "ENOENT" });
+      // Como Cloudflare Pages: /cuenta → cuenta.html y, si no hay archivo, la app (index.html).
+      if (!extname(file)) {
+        file = await readFile(`${file}.html`).then(() => `${file}.html`).catch(() => join(webRoot, "index.html"));
+      }
       response = new Response(await readFile(file), { headers: { "Content-Type": types[extname(file)] || "application/octet-stream" } });
     }
     res.writeHead(response.status, Object.fromEntries(response.headers));

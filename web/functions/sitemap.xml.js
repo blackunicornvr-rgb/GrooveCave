@@ -5,7 +5,10 @@ export const onRequestGet = async ({ request, env }) => {
   const origin = new URL(request.url).origin;
   const urls = [
     { loc: "/", priority: "1.0", changefreq: "daily" },
-    { loc: "/tienda.html", priority: "0.8", changefreq: "daily" },
+    { loc: "/buscar", priority: "0.6", changefreq: "daily" },
+    { loc: "/concursos", priority: "0.7", changefreq: "daily" },
+    { loc: "/para-bandas", priority: "0.7", changefreq: "monthly" },
+    { loc: "/tienda", priority: "0.8", changefreq: "daily" },
     ...["aviso-legal", "privacidad", "cookies", "condiciones-venta", "bases-concursos"].map((page) => ({ loc: `/legal/${page}.html`, priority: "0.2", changefreq: "yearly" }))
   ];
   if (env.GROOVECAVE_DB) {

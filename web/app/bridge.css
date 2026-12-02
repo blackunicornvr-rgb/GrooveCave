@@ -1,0 +1,42 @@
+/* Puente visual: lleva la estética «cueva cálida» a las páginas secundarias
+   (cuenta, portal de banda, administración, legales) que usan los estilos anteriores. */
+:root {
+  --bg: #0c0907;
+  --panel: #1a1511;
+  --text: #f6eee2;
+  --muted: #b5a794;
+  --gold: #f3c776;
+  --gold-light: #f6d08a;
+  --line: rgba(255, 220, 170, 0.1);
+  --cream: #f6eee2;
+  --ink: #1a0f06;
+}
+body { background: #0c0907 !important; color: var(--text); font-family: "Inter", system-ui, sans-serif; }
+body::after {
+  content: ""; position: fixed; inset: 0; z-index: 100; pointer-events: none; opacity: .05;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+}
+h1, h2, h3, .brand { font-family: "Bricolage Grotesque", "Inter", sans-serif !important; letter-spacing: -.025em; }
+.portal h1 { font-weight: 800; }
+.topbar { background: rgba(12, 9, 7, .85) !important; backdrop-filter: blur(14px); border-bottom: 1px solid var(--line); }
+.brand-mark { display: inline-grid; place-items: center; width: 34px; height: 34px; border-radius: 10px; background: linear-gradient(135deg, #f6d08a, #f0a83a 45%, #e2683c); }
+.eyebrow { color: #f3c776 !important; letter-spacing: .16em; }
+.button { border-radius: 999px !important; font-weight: 700; }
+.button-primary { background: linear-gradient(135deg, #f6d08a 0%, #f0a83a 45%, #e2683c 100%) !important; color: #1a0f06 !important; border: 0 !important; box-shadow: 0 8px 24px rgba(240, 168, 58, .22); }
+.button-dark { background: rgba(255, 240, 220, .06) !important; border: 1px solid rgba(255, 220, 170, .18) !important; color: var(--text) !important; }
+.portal-panel, .panel { background: #1a1511 !important; border: 1px solid var(--line) !important; border-radius: 22px !important; }
+.portal-item, .lib-track, .stat-card { background: #231c16 !important; border-color: var(--line) !important; }
+.waitlist-form { background: transparent !important; border: 0 !important; padding: 0 !important; box-shadow: none !important; }
+.waitlist-form input:not([type="checkbox"]), .waitlist-form select, .waitlist-form textarea, .portal-actions input, .portal-actions select {
+  background: #0c0907 !important; border: 1px solid rgba(255, 220, 170, .18) !important; border-radius: 12px !important; color: var(--text) !important;
+}
+.waitlist-form input:focus, .waitlist-form select:focus, .waitlist-form textarea:focus { outline: none; border-color: #f3c776 !important; box-shadow: 0 0 0 3px rgba(243, 199, 118, .18); }
+.waitlist-form label { color: #e9dccb; }
+.inline-link, .legal-nav a, .footer-links a { color: #f3c776 !important; }
+.pill.approved { background: rgba(143, 179, 156, .18) !important; color: #b9dcc5 !important; }
+.pill.pending { background: rgba(243, 199, 118, .16) !important; color: #f6d08a !important; }
+.stat-card strong { color: #f3c776 !important; font-family: "Bricolage Grotesque", sans-serif; }
+.stat-bar { background: linear-gradient(180deg, #f3c776, #e2683c) !important; }
+.footer { border-top: 1px solid var(--line); background: transparent !important; }
+.key-box { border-color: #f3c776 !important; background: #0c0907 !important; }
+.legal-table th, .legal-table td, .stat-table th, .stat-table td { border-color: var(--line) !important; }

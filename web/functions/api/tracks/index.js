@@ -12,14 +12,16 @@ export const onRequestGet = handle(async ({ request, env }) => {
   const q = (url.searchParams.get("q") || "").trim().slice(0, 80);
   if (q) { filters.push("(t.title LIKE ? OR b.name LIKE ?)"); values.push(`%${q}%`, `%${q}%`); }
   const statement = env.GROOVECAVE_DB.prepare(`
-    SELECT t.id, t.title, t.genre, t.r2_key, b.name AS band, b.slug AS band_slug
+    SELECT t.id, t.title, t.genre, t.r2_key, b.name AS band, b.slug AS band_slug, b.city AS band_city, b.photo_key
     FROM tracks t JOIN bands b ON b.id = t.band_id
     WHERE ${filters.join(" AND ")}
     ORDER BY t.reviewed_at DESC, t.id DESC LIMIT 200
   `);
   const { results } = await (values.length ? statement.bind(...values) : statement).all();
   return json({
-    tracks: results.map(({ r2_key: key, ...track }) => ({ ...track, audioUrl: `/api/audio/${key}` }))
+    tracks: results.map(({ r2_key: key, photo_key: photo, ...track }) => ({
+      ...track, audioUrl: `/api/audio/${key}`, photoUrl: photo ? `/api/images/${photo.replace(/^images\//, "")}` : null
+    }))
   });
 });
 

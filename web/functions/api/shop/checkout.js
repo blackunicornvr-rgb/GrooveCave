@@ -30,8 +30,8 @@ export const onRequestPost = handle(async ({ request, env }) => {
   const commission = Math.round(amount * commissionPercent(env) / 100);
   const session = await stripeRequest(env, "checkout/sessions", {
     mode: "payment",
-    success_url: `${origin}/tienda.html?pedido=ok`,
-    cancel_url: `${origin}/tienda.html?pedido=cancelado`,
+    success_url: `${origin}/tienda?pedido=ok`,
+    cancel_url: `${origin}/tienda?pedido=cancelado`,
     customer_email: listener?.email,
     shipping_address_collection: { allowed_countries: SHIPPING_COUNTRIES },
     phone_number_collection: { enabled: true },

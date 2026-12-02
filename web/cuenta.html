@@ -12,9 +12,11 @@
     <link rel="stylesheet" href="app.css" />
     <link rel="stylesheet" href="listener.css" />
     <script src="https://challenges.cloudflare.com/turnstile/v0/api.js" async defer></script>
+      <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,800&family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+    <link rel="stylesheet" href="/app/bridge.css" />
   </head>
   <body>
-    <header class="topbar"><div class="container nav"><a class="brand" href="index.html"><span class="brand-mark">🦇</span><span>GrooveCave</span></a><span class="nav-actions"><a class="button button-small button-dark" href="tienda.html">Tienda</a><a class="button button-small button-dark" href="index.html#catalogo">Escuchar</a></span></div></header>
+    <header class="topbar"><div class="container nav"><a class="brand" href="/"><span class="brand-mark">🦇</span><span>GrooveCave</span></a><span class="nav-actions"><a class="button button-small button-dark" href="/tienda">Tienda</a><a class="button button-small button-dark" href="/">Escuchar</a></span></div></header>
     <main class="portal"><div class="container">
       <section class="portal-panel" id="resetPanel" hidden><h2>Elige una contraseña nueva</h2>
         <form id="resetForm" class="waitlist-form"><label>Nueva contraseña (mínimo 8 caracteres)<input type="password" name="password" minlength="8" autocomplete="new-password" required /></label><button class="button button-primary full-width" type="submit">Guardar y entrar</button><p class="form-message" id="resetMessage" aria-live="polite"></p></form>

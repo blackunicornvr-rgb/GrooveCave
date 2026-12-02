@@ -2,85 +2,152 @@
 <html lang="es">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <title>GrooveCave · El refugio de las bandas emergentes</title>
     <meta name="description" content="GrooveCave: escucha bandas emergentes e independientes, vota la Banda del Mes, participa en el concurso de canciones con IA y apoya a tus bandas con su merchandising." />
+    <!--SSR_HEAD-->
     <meta property="og:type" content="website" />
     <meta property="og:site_name" content="GrooveCave" />
     <meta property="og:title" content="GrooveCave · El refugio de las bandas emergentes" />
     <meta property="og:description" content="Música de bandas emergentes e independientes, la Banda del Mes elegida por la comunidad y canciones IA que una banda real toca en directo." />
     <meta property="og:image" content="https://groovecave.pages.dev/assets/og-groovecave.png" />
     <meta name="twitter:card" content="summary_large_image" />
-    <meta name="theme-color" content="#0b0d10" />
-    <title>GrooveCave | El refugio de la música independiente</title>
+    <!--/SSR_HEAD-->
+    <meta name="theme-color" content="#0c0907" />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet" />
-    <link rel="stylesheet" href="styles.css" />
-    <link rel="stylesheet" href="player.css" />
-    <link rel="stylesheet" href="contest.css" />
-    <link rel="stylesheet" href="theme-psychedelic.css" />
-    <link rel="stylesheet" href="app.css" />
-    <link rel="stylesheet" href="listener.css" />
-    <script src="https://challenges.cloudflare.com/turnstile/v0/api.js" async defer></script>
+    <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,800&family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+    <link rel="stylesheet" href="/app/design.css" />
+    <script src="https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit" async defer></script>
   </head>
-  <body>
-    <header class="topbar">
-      <div class="container nav">
-        <a class="brand" href="#inicio" aria-label="GrooveCave, inicio"><span class="brand-mark">🦇</span><span>GrooveCave</span></a>
-        <nav class="menu" aria-label="Navegación principal"><a href="#porque">Por qué</a><a href="#catalogo">Escucha</a><a href="#arena-bandas">Banda del Mes</a><a href="#concurso-ia">Concurso IA</a><a href="#bandas">Bandas</a><a href="tienda.html">Tienda</a><a href="#espera">Únete</a></nav>
-        <a class="button button-small button-dark" href="cuenta.html" data-account-link>Mi cuenta</a>
-      </div>
-    </header>
-    <main id="inicio">
-      <section class="hero"><div class="container hero-grid">
-        <div class="hero-copy"><p class="eyebrow">Música con raíz. Comunidad con alma.</p><h1>El refugio de las bandas emergentes.</h1><p class="lead">Música de bandas emergentes e independientes, la Banda del Mes elegida por la comunidad y un concurso de canciones IA que una banda real toca en directo.</p><div class="cta-row"><a class="button button-primary" href="#bandas">Registra tu banda</a><a class="button button-secondary" href="#porque">Descubre la idea</a></div><ul class="mini-stats"><li><strong>Curación</strong><span>humana</span></li><li><strong>Talento</strong><span>independiente</span></li><li><strong>Eventos</strong><span>en vivo</span></li></ul></div>
-        <div class="hero-card" aria-label="Vista previa conceptual de la plataforma"><div class="player-window"><div class="window-bar"><span></span><span></span><span></span></div><div class="track-card"><div class="cover-art" aria-hidden="true">♫</div><div class="track-meta"><p class="label">Concepto de la plataforma</p><h3>La Cueva del Mes</h3><p>Selección curada por la comunidad</p></div></div><div class="progress"><div class="progress-bar"></div></div><div class="controls" aria-hidden="true"><button type="button" tabindex="-1">⏮</button><button type="button" class="play" tabindex="-1">▶</button><button type="button" tabindex="-1">⏭</button></div></div></div>
-      </div></section>
-      <section id="catalogo" class="section"><div class="container"><div class="section-heading narrow"><p class="eyebrow">Reproductor</p><h2>Escucha bandas emergentes.</h2></div><div class="catalog-tools"><label class="catalog-search"><span>Buscar en la selección</span><input id="catalogSearch" type="search" placeholder="Canción o artista" autocomplete="off" /></label><label class="favorites-filter"><input id="favoritesOnly" type="checkbox" /> Solo favoritos</label></div><div class="catalog-grid" id="catalogGrid" aria-live="polite"></div><p class="demo-note">Pistas de demostración generadas en el navegador. El catálogo real llegará con artistas autorizados.</p></div></section>
-      <section id="arena-bandas" class="section section-light"><div class="container"><div class="section-heading"><p class="eyebrow eyebrow-dark">Concurso mensual</p><h2>La Banda del Mes.</h2><p>Cada mes, las bandas emergentes inscritas compiten con una de sus canciones. La comunidad puntúa de 1 a 5 (o se abstiene); gana una banda por género y una ganadora absoluta del mes.</p></div><div id="bandMonthRoot" class="contest-root" aria-live="polite"></div><p class="arena-note">¿Tienes banda? <a class="inline-link" href="banda.html">Entra en tu portal</a> para inscribir tu canción.</p></div></section>
-      <section id="concurso-ia" class="section section-dark"><div class="container"><div class="section-heading"><p class="eyebrow">Canciones IA × directo</p><h2>Concurso de canciones hechas con IA.</h2><p>Un concurso por género: cualquiera puede enviar una canción creada con IA, la comunidad vota y la ganadora la toca en directo una banda emergente de GrooveCave.</p></div><ol class="ai-steps"><li><strong>1 · Crea</strong><span>Compón un tema con IA para el género del concurso.</span></li><li><strong>2 · Vota</strong><span>La comunidad puntúa las canciones de 1 a 5.</span></li><li><strong>3 · Directo</strong><span>Una banda emergente interpreta la ganadora en un concierto.</span></li></ol><div id="aiContestRoot" class="contest-root contest-dark" aria-live="polite"></div>
-        <div id="aiSubmitWrap" class="ai-submit" hidden><h3 id="aiSubmitTitle">Envía tu canción IA</h3><form class="waitlist-form" id="aiSubmitForm" enctype="multipart/form-data"><label>Título de la canción<input type="text" name="title" maxlength="120" required /></label><label>Tu nombre o alias<input type="text" name="creatorName" maxlength="100" autocomplete="name" required /></label><label>Email (no se publica)<input type="email" name="email" maxlength="254" autocomplete="email" required /></label><label>Herramienta de IA utilizada<input type="text" name="aiTool" maxlength="80" placeholder="Por ejemplo: Suno, Udio…" required /></label><label>Notas para la banda que la toque (opcional)<textarea name="notes" rows="3" maxlength="2000" placeholder="Tonalidad, tempo, letra, ideas para el directo…"></textarea></label><label>Archivo de audio (MP3, WAV, OGG, FLAC o M4A · máx. 25 MB)<input type="file" name="file" accept="audio/*" required /></label><label class="consent"><input type="checkbox" name="rights" required /><span>Confirmo que las condiciones de la herramienta de IA me permiten presentar esta canción y que una banda la interprete en directo.</span></label><label class="consent"><input type="checkbox" name="consent" required /><span>He leído y acepto la <a class="inline-link" href="/legal/privacidad.html" target="_blank">información de privacidad</a> y las <a class="inline-link" href="/legal/bases-concursos.html" target="_blank">bases del concurso</a>.</span></label><div class="turnstile-wrap"><div class="cf-turnstile" data-sitekey="0x4AAAAAAF_DP8Ss630qEKZN" data-theme="dark"></div></div><label class="honeypot" aria-hidden="true">No completar<input type="text" name="website" tabindex="-1" autocomplete="off" /></label><button type="submit" class="button button-primary full-width">Enviar canción</button><p class="form-message" id="aiSubmitMessage" aria-live="polite"></p></form></div>
-      </div></section>
-      <section id="bandas" class="section"><div class="container"><div class="section-heading"><p class="eyebrow">Emergentes e independientes</p><h2>Bandas sin multinacional detrás.</h2><p>Puede entrar cualquier banda con menos de 100.000 seguidores. Y si ya tenéis más, también, siempre que no tengáis contrato con Universal, Sony o Warner. Lo comprobamos automáticamente con vuestro perfil de Deezer y la información de vuestros discos.</p></div><div class="catalog-tools"><label class="catalog-search"><span>Filtrar por género</span><select id="bandGenreFilter" data-genres><option value="">Todos los géneros</option></select></label></div><div id="bandDirectory" class="band-grid" aria-live="polite"></div>
-        <div class="waitlist-grid band-signup"><div class="waitlist-copy"><h2>Registra tu banda.</h2><p>Revisamos cada solicitud a mano. Cuando la aprobemos te enviaremos una <strong>clave de banda</strong> privada para subir canciones, entrar en la Banda del Mes y ofreceros a tocar las canciones IA ganadoras.</p><p><a class="inline-link" href="banda.html">¿Ya tienes clave? Ve a tu portal →</a></p></div>
-        <form class="waitlist-form" id="bandSignupForm"><label>Nombre de la banda<input type="text" name="name" maxlength="100" required /></label><label>Género principal<select name="genre" data-genres required><option value="">Selecciona un género</option></select></label><label>Ciudad (opcional)<input type="text" name="city" maxlength="80" /></label><label>Biografía corta (opcional)<textarea name="bio" rows="3" maxlength="1500"></textarea></label><label>Email de contacto (no se publica)<input type="email" name="email" maxlength="254" autocomplete="email" required /></label><label>Perfil de artista en Spotify<input type="url" name="spotifyUrl" maxlength="500" placeholder="https://open.spotify.com/artist/…" /></label><label>Perfil de artista en Deezer (recomendado: lo usamos para verificar)<input type="url" name="deezerUrl" maxlength="500" placeholder="https://www.deezer.com/artist/…" /></label><label>Otro enlace (Bandcamp, YouTube, Instagram…)<input type="url" name="otherUrl" maxlength="500" placeholder="https://…" /></label><label>Seguidores totales (sumando todas las plataformas)<input type="number" name="followers" min="0" step="1" required /></label><label>Situación discográfica<select name="labelStatus" id="labelStatus" required><option value="autogestion">Autogestionados, sin sello</option><option value="indie">Con un sello independiente</option><option value="multinacional">Con Universal, Sony, Warner o uno de sus sellos</option></select></label><label id="labelNameWrap" hidden>Nombre del sello<input type="text" name="labelName" maxlength="120" /></label><p class="arena-note" id="eligibilityHint" aria-live="polite"></p><label class="consent"><input type="checkbox" name="consent" required /><span>Confirmo que los datos son ciertos y acepto la <a class="inline-link" href="/legal/privacidad.html" target="_blank">información de privacidad</a> y las <a class="inline-link" href="/legal/bases-concursos.html" target="_blank">bases de los concursos</a>.</span></label><div class="turnstile-wrap"><div class="cf-turnstile" data-sitekey="0x4AAAAAAF_DP8Ss630qEKZN" data-theme="dark"></div></div><label class="honeypot" aria-hidden="true">No completar<input type="text" name="website" tabindex="-1" autocomplete="off" /></label><button type="submit" class="button button-primary full-width">Enviar solicitud</button><p class="form-message" id="bandSignupMessage" aria-live="polite"></p></form></div>
-      </div></section>
-      <section id="porque" class="section section-light"><div class="container"><div class="section-heading"><p class="eyebrow eyebrow-dark">¿Por qué GrooveCave?</p><h2>Una alternativa a la música hecha para el consumo acelerado.</h2></div><div class="feature-grid"><article class="feature-card"><div class="feature-icon">🎵</div><h3>Identidad real</h3><p>Un espacio para soul, funk, afrobeat, jazz, rock, indie, folk, flamenco y fusiones con raíces, con criterios editoriales claros.</p></article><article class="feature-card"><div class="feature-icon">🧭</div><h3>Curación humana</h3><p>La selección se apoya en criterios editoriales y comunidad real, no en una lógica que premie la velocidad por encima de la autenticidad.</p></article><article class="feature-card"><div class="feature-icon">🤝</div><h3>Comunidad viva</h3><p>Un proyecto que aspira a conectar escucha, participación y experiencias musicales en vivo.</p></article></div></div></section>
-      <section id="sonido" class="section"><div class="container"><div class="section-heading narrow"><p class="eyebrow">Identidad sonora</p><h2>Sonidos con raíz, personalidad y libertad.</h2></div><div class="tags-wrap" aria-label="Géneros de interés de GrooveCave"><span>Soul</span><span>Funk</span><span>Afrobeat</span><span>Jazz</span><span>Acid Jazz</span><span>Afro Jazz</span><span>Swing</span><span>Reggae</span><span>Rock</span><span>Rock Psicodélico</span><span>Indie Rock</span><span>Indie Pop</span><span>Folk</span><span>Flamenco</span><span>Rumba</span><span>Fusión</span></div><div class="veto-box"><p class="eyebrow eyebrow-dark">Criterio editorial</p><p>GrooveCave prioriza música independiente y orgánica. La selección se basará en criterios musicales publicados y revisables, no en etiquetas automáticas ni en juicios sobre las personas.</p></div></div></section>
-      <section id="comunidad" class="section section-dark"><div class="container two-column"><div><p class="eyebrow">De lo digital al directo</p><h2>Una comunidad que escucha, participa y se encuentra en escena.</h2></div><div class="timeline"><div class="timeline-item"><span class="dot"></span><div><h3>La Cueva del Mes</h3><p>Propuesta de votación comunitaria para destacar a un artista independiente; las reglas se definirán antes de activarla.</p></div></div><div class="timeline-item"><span class="dot"></span><div><h3>Circuito de Directos</h3><p>Showcases íntimos en clubes y salas locales, sujetos a la viabilidad y acuerdos con artistas y espacios.</p></div></div><div class="timeline-item"><span class="dot"></span><div><h3>GrooveCave Festival</h3><p>Visión de un evento anual, condicionado a financiación, permisos y capacidad de producción.</p></div></div></div></div></section>
-      <section class="section section-light"><div class="container"><div class="section-heading narrow"><p class="eyebrow eyebrow-dark">Modelo sostenible</p><h2>Apoyo que fortalezca a artistas y escena.</h2></div><div class="feature-grid"><article class="feature-card"><div class="feature-icon">💚</div><h3>Mecenazgo</h3><p>Explorar formas transparentes para que la comunidad apoye a artistas y proyectos.</p></article><article class="feature-card"><div class="feature-icon">🎟️</div><h3>Eventos</h3><p>Conectar a la comunidad con conciertos y experiencias en vivo.</p></article><article class="feature-card"><div class="feature-icon">🧵</div><h3>Alianzas afines</h3><p>Colaborar con marcas, sellos y comercios coherentes con la cultura musical independiente.</p></article></div></div></section>
-      <section id="espera" class="section waitlist"><div class="container waitlist-grid"><div class="waitlist-copy"><p class="eyebrow">Primeros pasos</p><h2>¿Te interesa formar parte de GrooveCave?</h2><p>Déjanos tus datos y te contactaremos sobre el proyecto. El envío se procesa de forma segura en Cloudflare.</p></div>
-        <form class="waitlist-form" id="waitlistForm"><label>Nombre<input type="text" name="name" autocomplete="name" maxlength="100" placeholder="Tu nombre o nombre artístico" required /></label><label>Email<input type="email" name="email" autocomplete="email" maxlength="254" placeholder="tu@email.com" required /></label><label>Me interesa como<select name="role" required><option value="">Selecciona una opción</option><option value="artista">Artista</option><option value="oyente">Oyente</option><option value="promotor">Promotor / espacio</option></select></label><label>¿Qué te gustaría aportar?<textarea name="message" rows="4" maxlength="2000" placeholder="Cuéntanos sobre tu proyecto o comunidad"></textarea></label><label class="consent"><input type="checkbox" name="consent" required /><span>He leído y acepto la <a class="inline-link" href="/legal/privacidad.html" target="_blank">información de privacidad</a>.</span></label><div class="turnstile-wrap"><div class="cf-turnstile" data-sitekey="0x4AAAAAAF_DP8Ss630qEKZN" data-theme="dark"></div></div><label class="honeypot" aria-hidden="true">No completar<input type="text" name="website" tabindex="-1" autocomplete="off" /></label><button type="submit" class="button button-primary full-width">Apuntarme</button><p class="form-note">Consulta el aviso de privacidad antes de activar el formulario para recibir solicitudes reales.</p><p class="form-message" id="formMessage" aria-live="polite"></p></form>
-      </div></section>
-    </main>
-    <footer class="footer"><div class="container footer-inner"><div class="brand"><span class="brand-mark">🦇</span><span>GrooveCave</span></div><p>Hecho con 🖤 para la música con alma.</p><nav class="footer-links" aria-label="Información legal"><a href="/legal/aviso-legal.html">Aviso legal</a><a href="/legal/privacidad.html">Privacidad</a><a href="/legal/cookies.html">Cookies</a><a href="/legal/condiciones-venta.html">Condiciones de venta</a><a href="/legal/bases-concursos.html">Bases de los concursos</a></nav></div></footer>
-    <div class="player" id="player" hidden role="region" aria-label="Reproductor">
-      <div class="player-bar">
-        <button type="button" class="player-now" id="openFull" aria-label="Abrir reproductor ampliado"><span class="cover" id="playerCover" aria-hidden="true">♫</span><span><strong id="playerTitle"></strong><span id="playerArtist"></span></span></button>
-        <div class="player-controls"><button type="button" class="icon-btn" id="prevBtn" aria-label="Anterior">⏮</button><button type="button" class="icon-btn primary" id="playBtn" aria-label="Reproducir">▶</button><button type="button" class="icon-btn" id="nextBtn" aria-label="Siguiente">⏭</button></div>
-        <div class="player-seek"><time id="curTime">0:00</time><input class="seek" id="seek" type="range" min="0" max="0" step="0.1" value="0" aria-label="Progreso" /><time id="durTime">0:00</time></div>
-        <div class="player-extra"><button type="button" class="icon-btn" id="favBtn" aria-label="Añadir a favoritos" aria-pressed="false">♡</button><button type="button" class="icon-btn player-mode" id="shuffleBtn" aria-label="Activar reproducción aleatoria" aria-pressed="false">⤨</button><button type="button" class="icon-btn player-mode" id="repeatBtn" aria-label="Repetición desactivada" aria-pressed="false">↻</button><button type="button" class="icon-btn" id="muteBtn" aria-label="Silenciar">◖</button><input class="seek volume" id="volume" type="range" min="0" max="1" step="0.05" value="1" aria-label="Volumen" /></div>
-      </div>
-      <p class="player-status" id="playerStatus" role="status" aria-live="polite"></p>
+  <body class="gc">
+    <svg width="0" height="0" style="position:absolute" aria-hidden="true">
+      <symbol id="i-home" viewBox="0 0 24 24"><path fill="currentColor" d="M12 3.2 3 10v10.3c0 .5.4.9.9.9h5.4v-6.3h5.4v6.3h5.4c.5 0 .9-.4.9-.9V10z"/></symbol>
+      <symbol id="i-search" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" d="M10.5 4a6.5 6.5 0 1 0 0 13 6.5 6.5 0 0 0 0-13zM20 20l-4.6-4.6"/></symbol>
+      <symbol id="i-library" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" d="M5 4v16M10 4v16M15 4.5l4.5 15"/></symbol>
+      <symbol id="i-trophy" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" d="M7 4h10v5a5 5 0 0 1-10 0zM7 6H4v1a3 3 0 0 0 3 3M17 6h3v1a3 3 0 0 1-3 3M12 14v3M8 20h8l-1-3H9z"/></symbol>
+      <symbol id="i-bag" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" d="M5 8h14l-1 12H6zM9 8V6a3 3 0 0 1 6 0v2"/></symbol>
+      <symbol id="i-mic" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" d="M12 3a3 3 0 0 0-3 3v5a3 3 0 0 0 6 0V6a3 3 0 0 0-3-3zM6 11a6 6 0 0 0 12 0M12 17v4M9 21h6"/></symbol>
+      <symbol id="i-play" viewBox="0 0 24 24"><path fill="currentColor" d="M7 4.6v14.8c0 .8.9 1.3 1.6.8l11.3-7.4a1 1 0 0 0 0-1.6L8.6 3.8C7.9 3.3 7 3.8 7 4.6z"/></symbol>
+      <symbol id="i-pause" viewBox="0 0 24 24"><rect x="6" y="4" width="4.2" height="16" rx="1.2" fill="currentColor"/><rect x="13.8" y="4" width="4.2" height="16" rx="1.2" fill="currentColor"/></symbol>
+      <symbol id="i-next" viewBox="0 0 24 24"><path fill="currentColor" d="M5 5.3v13.4c0 .8.9 1.2 1.5.7L15 13v5.5h2.6V5.5H15V11L6.5 4.6C5.9 4.1 5 4.5 5 5.3z"/></symbol>
+      <symbol id="i-prev" viewBox="0 0 24 24"><path fill="currentColor" d="M19 5.3v13.4c0 .8-.9 1.2-1.5.7L9 13v5.5H6.4V5.5H9V11l8.5-6.4c.6-.5 1.5-.1 1.5.7z"/></symbol>
+      <symbol id="i-shuffle" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M3 7h3.5c2 0 3.2 1 4.3 2.7l2.4 4.6C14.3 16 15.5 17 17.5 17H21M3 17h3.5c1.4 0 2.4-.5 3.2-1.4M14.3 8.4c.8-.9 1.8-1.4 3.2-1.4H21M18.5 4.5 21 7l-2.5 2.5M18.5 14.5 21 17l-2.5 2.5"/></symbol>
+      <symbol id="i-repeat" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M4 11V9a3 3 0 0 1 3-3h12M16 3l3 3-3 3M20 13v2a3 3 0 0 1-3 3H5M8 21l-3-3 3-3"/></symbol>
+      <symbol id="i-heart" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" d="M12 20s-7.5-4.6-9-9.3C2 7.5 4.2 4.5 7.4 4.5c2 0 3.5 1.1 4.6 2.7 1.1-1.6 2.6-2.7 4.6-2.7 3.2 0 5.4 3 4.4 6.2C19.5 15.4 12 20 12 20z"/></symbol>
+      <symbol id="i-heart-fill" viewBox="0 0 24 24"><path fill="currentColor" d="M12 20s-7.5-4.6-9-9.3C2 7.5 4.2 4.5 7.4 4.5c2 0 3.5 1.1 4.6 2.7 1.1-1.6 2.6-2.7 4.6-2.7 3.2 0 5.4 3 4.4 6.2C19.5 15.4 12 20 12 20z"/></symbol>
+      <symbol id="i-plus" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" d="M12 5v14M5 12h14"/><circle cx="12" cy="12" r="10" fill="none" stroke="currentColor" stroke-width="1.6" opacity=".5"/></symbol>
+      <symbol id="i-queue" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" d="M4 6h12M4 11h12M4 16h7M17 14v6l4-3z"/></symbol>
+      <symbol id="i-volume" viewBox="0 0 24 24"><path fill="currentColor" d="M4 9v6h4l5 4V5L8 9z"/><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" d="M16 9a4 4 0 0 1 0 6M18.5 6.5a8 8 0 0 1 0 11"/></symbol>
+      <symbol id="i-mute" viewBox="0 0 24 24"><path fill="currentColor" d="M4 9v6h4l5 4V5L8 9z"/><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" d="m16 9 5 6M21 9l-5 6"/></symbol>
+      <symbol id="i-down" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" d="m6 9 6 6 6-6"/></symbol>
+      <symbol id="i-left" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" d="m15 6-6 6 6 6"/></symbol>
+      <symbol id="i-right" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" d="m9 6 6 6-6 6"/></symbol>
+      <symbol id="i-share" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M12 15V3M8 7l4-4 4 4M5 12v7a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-7"/></symbol>
+      <symbol id="i-expand" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M14 4h6v6M10 20H4v-6M20 4l-7 7M4 20l7-7"/></symbol>
+      <symbol id="i-check" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" d="m5 12 5 5 9-10"/></symbol>
+    </svg>
+
+    <div class="app">
+      <aside class="sidebar" aria-label="Navegación">
+        <nav class="side-card">
+          <a class="brand-row" href="/" data-link><span class="brand-mark">🦇</span>GrooveCave</a>
+          <ul class="nav-list">
+            <li><a class="nav-link" href="/" data-link data-nav="inicio"><svg class="i"><use href="#i-home"/></svg>Inicio</a></li>
+            <li><a class="nav-link" href="/buscar" data-link data-nav="buscar"><svg class="i"><use href="#i-search"/></svg>Buscar</a></li>
+            <li><a class="nav-link" href="/concursos" data-link data-nav="concursos"><svg class="i"><use href="#i-trophy"/></svg>Concursos</a></li>
+            <li><a class="nav-link" href="/tienda" data-link data-nav="tienda"><svg class="i"><use href="#i-bag"/></svg>Tienda</a></li>
+            <li><a class="nav-link" href="/para-bandas" data-link data-nav="para-bandas"><svg class="i"><use href="#i-mic"/></svg>Para bandas</a></li>
+          </ul>
+        </nav>
+        <section class="side-card side-library" aria-label="Tu biblioteca">
+          <a class="side-title" href="/biblioteca" data-link data-nav="biblioteca"><span><svg class="i" style="vertical-align:-5px;margin-right:8px"><use href="#i-library"/></svg>Tu biblioteca</span></a>
+          <div id="sideLibrary"></div>
+        </section>
+      </aside>
+
+      <main class="main" id="main" tabindex="-1">
+        <header class="topbar-app" id="topbar">
+          <div class="nav-arrows"><button class="icon-btn" type="button" data-back aria-label="Atrás"><svg><use href="#i-left"/></svg></button><button class="icon-btn" type="button" data-forward aria-label="Adelante"><svg><use href="#i-right"/></svg></button></div>
+          <a class="topbar-brand" href="/" data-link aria-label="GrooveCave, inicio"><span class="brand-mark">🦇</span><span>GrooveCave</span></a>
+          <span class="topbar-title" id="topbarTitle"></span>
+          <span class="topbar-spacer"></span>
+          <a class="account-chip" href="/cuenta.html" id="accountChip"><span class="avatar" id="accountAvatar">?</span><span id="accountName">Entrar</span></a>
+        </header>
+        <div id="view" class="view" aria-live="polite">
+          <!--SSR_BODY--><!--/SSR_BODY-->
+        </div>
+      </main>
+
+      <footer class="player is-idle" id="player" aria-label="Reproductor">
+        <div class="p-now">
+          <button class="cover" type="button" id="pCover" aria-label="Abrir reproductor a pantalla completa"></button>
+          <div class="meta"><strong id="pTitle">Elige una canción</strong><span id="pArtist">GrooveCave</span></div>
+          <button class="icon-btn fav" type="button" id="pFav" aria-label="Añadir a favoritos" aria-pressed="false"><svg><use href="#i-heart"/></svg></button>
+        </div>
+        <div class="p-center">
+          <div class="p-controls">
+            <button class="icon-btn" type="button" id="pShuffle" aria-label="Aleatorio" aria-pressed="false"><svg><use href="#i-shuffle"/></svg></button>
+            <button class="icon-btn" type="button" id="pPrev" aria-label="Anterior"><svg><use href="#i-prev"/></svg></button>
+            <button class="p-play" type="button" id="pPlay" aria-label="Reproducir"><svg><use href="#i-play"/></svg></button>
+            <button class="icon-btn" type="button" id="pNext" aria-label="Siguiente"><svg><use href="#i-next"/></svg></button>
+            <button class="icon-btn" type="button" id="pRepeat" aria-label="Repetir" aria-pressed="false"><svg><use href="#i-repeat"/></svg></button>
+          </div>
+          <div class="p-seek"><time id="pCur">0:00</time><input class="range" id="pSeek" type="range" min="0" max="0" step="0.1" value="0" aria-label="Progreso de la canción" /><time id="pDur">0:00</time></div>
+        </div>
+        <div class="p-right">
+          <button class="icon-btn" type="button" id="pQueue" aria-label="Ver cola"><svg><use href="#i-queue"/></svg></button>
+          <button class="icon-btn" type="button" id="pMute" aria-label="Silenciar"><svg><use href="#i-volume"/></svg></button>
+          <input class="range volume" id="pVolume" type="range" min="0" max="1" step="0.02" value="1" aria-label="Volumen" />
+          <button class="icon-btn" type="button" id="pExpand" aria-label="Pantalla completa"><svg><use href="#i-expand"/></svg></button>
+        </div>
+      </footer>
     </div>
-    <div class="player-full" id="playerFull" hidden role="dialog" aria-modal="true" aria-label="Ahora suena">
-      <div class="full-inner">
-        <button type="button" class="icon-btn full-close" id="closeFull" aria-label="Cerrar">✕</button>
-        <div class="full-cover" id="fullCover" aria-hidden="true">♫</div>
-        <div><h3 id="fullTitle"></h3><p id="fullArtist"></p></div>
-        <div class="player-seek"><time id="fullCur">0:00</time><input class="seek" id="fullSeek" type="range" min="0" max="0" step="0.1" value="0" aria-label="Progreso" /><time id="fullDur">0:00</time></div>
-        <div class="full-controls"><button type="button" class="icon-btn large" id="fullPrev" aria-label="Anterior">⏮</button><button type="button" class="icon-btn primary large" id="fullPlay" aria-label="Reproducir">▶</button><button type="button" class="icon-btn large" id="fullNext" aria-label="Siguiente">⏭</button><button type="button" class="icon-btn large" id="fullFav" aria-label="Añadir a favoritos" aria-pressed="false">♡</button></div>
-        <div class="full-modes"><button type="button" class="icon-btn player-mode" id="fullShuffle" aria-label="Activar reproducción aleatoria" aria-pressed="false">⤨ Aleatorio</button><button type="button" class="icon-btn player-mode" id="fullRepeat" aria-label="Repetición desactivada" aria-pressed="false">↻ Repetir</button></div>
-        <ol class="queue" id="queue" aria-label="Cola de reproducción"></ol>
-        <p class="keyboard-hint">Atajos: Espacio reproducir/pausar · ←/→ 5 segundos · J/K/L anterior/pausa/siguiente · M silenciar</p>
+
+    <div class="mini" id="mini" hidden>
+      <button class="cover" type="button" id="mCover" aria-label="Abrir reproductor"></button>
+      <button type="button" id="mOpen" style="all:unset;min-width:0;cursor:pointer" aria-label="Abrir reproductor"><strong id="mTitle"></strong><span id="mArtist"></span></button>
+      <div class="mini-actions">
+        <button class="icon-btn fav" type="button" id="mFav" aria-label="Añadir a favoritos" aria-pressed="false"><svg><use href="#i-heart"/></svg></button>
+        <button class="icon-btn" type="button" id="mPlay" aria-label="Reproducir" style="color:var(--text)"><svg><use href="#i-play"/></svg></button>
       </div>
+      <div class="mini-progress"><i id="mProgress"></i></div>
     </div>
-    <script src="script.js"></script>
-    <script src="listener.js"></script>
-    <script src="player.js"></script>
-    <script src="arena-core.js"></script>
-    <script src="contest.js"></script>
-    <script src="ai-contest.js"></script>
-    <script src="bands.js"></script>
+
+    <nav class="tabbar" aria-label="Navegación principal">
+      <a href="/" data-link data-nav="inicio"><svg class="i"><use href="#i-home"/></svg>Inicio</a>
+      <a href="/buscar" data-link data-nav="buscar"><svg class="i"><use href="#i-search"/></svg>Buscar</a>
+      <a href="/concursos" data-link data-nav="concursos"><svg class="i"><use href="#i-trophy"/></svg>Concursos</a>
+      <a href="/tienda" data-link data-nav="tienda"><svg class="i"><use href="#i-bag"/></svg>Tienda</a>
+      <a href="/biblioteca" data-link data-nav="biblioteca"><svg class="i"><use href="#i-library"/></svg>Biblioteca</a>
+    </nav>
+
+    <section class="np" id="np" aria-label="Reproductor a pantalla completa" aria-hidden="true">
+      <div class="np-top"><button class="icon-btn" type="button" id="npClose" aria-label="Cerrar"><svg><use href="#i-down"/></svg></button><p id="npContext">Reproduciendo</p><button class="icon-btn" type="button" id="npShare" aria-label="Compartir"><svg><use href="#i-share"/></svg></button></div>
+      <div class="np-body">
+        <div class="np-art cover" id="npArt"></div>
+      </div>
+      <div>
+        <div class="np-controls">
+          <div class="np-meta"><div style="min-width:0"><h2 id="npTitle"></h2><p><a id="npArtist" href="/" data-link></a></p></div><button class="icon-btn fav" type="button" id="npFav" aria-label="Añadir a favoritos" aria-pressed="false"><svg><use href="#i-heart"/></svg></button></div>
+          <div class="p-seek" style="max-width:none"><time id="npCur">0:00</time><input class="range" id="npSeek" type="range" min="0" max="0" step="0.1" value="0" aria-label="Progreso de la canción" /><time id="npDur">0:00</time></div>
+          <div class="np-buttons">
+            <button class="icon-btn" type="button" id="npShuffle" aria-label="Aleatorio" aria-pressed="false"><svg><use href="#i-shuffle"/></svg></button>
+            <button class="icon-btn" type="button" id="npPrev" aria-label="Anterior" style="color:var(--text)"><svg><use href="#i-prev"/></svg></button>
+            <button class="p-play" type="button" id="npPlay" aria-label="Reproducir"><svg><use href="#i-play"/></svg></button>
+            <button class="icon-btn" type="button" id="npNext" aria-label="Siguiente" style="color:var(--text)"><svg><use href="#i-next"/></svg></button>
+            <button class="icon-btn" type="button" id="npRepeat" aria-label="Repetir" aria-pressed="false"><svg><use href="#i-repeat"/></svg></button>
+          </div>
+          <div style="display:flex;justify-content:space-between"><button class="icon-btn" type="button" id="npAdd" aria-label="Añadir a una lista"><svg><use href="#i-plus"/></svg></button><button class="icon-btn" type="button" id="npQueueBtn" aria-label="Ver cola"><svg><use href="#i-queue"/></svg></button></div>
+        </div>
+        <a class="np-support" id="npSupport" href="/" data-link hidden></a>
+      </div>
+      <div class="np-queue" id="npQueue" aria-label="Cola de reproducción"><h3>A continuación</h3><ol class="tracklist" id="npQueueList"></ol></div>
+    </section>
+
+    <audio id="audio" preload="metadata"></audio>
+    <script src="/listener.js"></script>
+    <script src="/arena-core.js"></script>
+    <script type="module" src="/app/main.js"></script>
   </body>
 </html>

@@ -863,10 +863,37 @@ test("legal: existen las páginas y los formularios enlazan a la privacidad", ()
   for (const page of ["aviso-legal", "privacidad", "cookies", "condiciones-venta", "bases-concursos"]) {
     assert.ok(existsSync(new URL(`../web/legal/${page}.html`, import.meta.url)), page);
   }
-  const index = readFileSync(new URL("../web/index.html", import.meta.url), "utf8");
-  const forms = index.match(/name="consent"[^]*?<\/label>/g);
-  assert.ok(forms.length >= 3);
-  forms.forEach((label) => assert.match(label, /legal\/privacidad\.html/));
+  // Los formularios están en la app (registro de oyente, de banda y envío de canción IA).
+  const views = readFileSync(new URL("../web/app/views.js", import.meta.url), "utf8");
+  const consents = views.match(/name: "consent"[^\n]*/g);
+  assert.ok(consents.length >= 3);
+  consents.forEach((line) => assert.match(line, /legal\/privacidad\.html/));
   const headers = readFileSync(new URL("../web/_headers", import.meta.url), "utf8");
   assert.match(headers, /Content-Security-Policy: .*challenges\.cloudflare\.com/);
+});
+
+test("perfil compartido: sirve la app con Open Graph y los datos del perfil escapados", async () => {
+  const env = makeEnv();
+  env.ASSETS = { fetch: async () => new Response(readFileSync(new URL("../web/index.html", import.meta.url), "utf8")) };
+  const band = await approvedBandWithTrack(env, "Comillas $& Cía", "Funk");
+  await call(portalProfile.onRequestPost, env, { method: "POST", body: { bandKey: band.bandKey, bio: "Bio con </script><script>alert(1)</script> y $' raro" } });
+  const res = await call(profilePage.onRequestGet, env, { params: { slug: "comillas-cia" } });
+  assert.equal(res.status, 200);
+  const html = new TextDecoder().decode(res.data);
+  assert.match(html, /<script type="module" src="\/app\/main\.js"><\/script>/, "es la app completa");
+  assert.match(html, /<title>Comillas \$&amp; Cía \| GrooveCave<\/title>/);
+  assert.match(html, /og:title" content="Comillas \$&amp; Cía \| GrooveCave"/);
+  assert.equal((html.match(/og:title/g) || []).length, 1, "sin etiquetas duplicadas");
+  const json = html.match(/<script type="application\/json" id="gc-initial">([^]*?)<\/script>/)[1];
+  assert.ok(!json.includes("</script>"), "el JSON no puede cerrar la etiqueta");
+  assert.equal(JSON.parse(json).band.bio, "Bio con </script><script>alert(1)</script> y $' raro");
+  assert.match(res.headers.get("Content-Security-Policy"), /script-src 'self' https:\/\/challenges\.cloudflare\.com/);
+});
+
+test("tienda: tras pagar se vuelve a la tienda de la app", async () => {
+  const env = makeEnv({ STRIPE_SECRET_KEY: "sk_test_x" });
+  const band = await approvedBandWithTrack(env, "Vuelta Casa", "Folk");
+  const product = await call(portalShop.onRequestPost, env, { method: "POST", body: { bandKey: band.bandKey, action: "create", title: "Taza", price: "9" } });
+  await call(checkout.onRequestPost, env, { method: "POST", body: { productId: product.data.id } });
+  assert.equal(stripeCalls.at(-1).success_url, "https://groovecave.test/tienda?pedido=ok");
 });

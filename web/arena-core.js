@@ -95,7 +95,7 @@ window.GrooveArena = (() => {
   const scoreText = (entry) => entry.votes ? `${entry.average.toFixed(2)} / 5 · ${entry.votes} ${entry.votes === 1 ? "valoración" : "valoraciones"}` : "Sin valoraciones todavía";
 
   // Renderiza un concurso completo dentro de `root`.
-  const renderContest = async (root, contestId, { entryLabel } = {}) => {
+  const renderContest = async (root, contestId, { entryLabel, audioButton } = {}) => {
     root.replaceChildren(el("p", { class: "arena-empty", text: "Cargando concurso…" }));
     let data;
     try {
@@ -162,7 +162,7 @@ window.GrooveArena = (() => {
           entry.band
             ? el("p", { class: "meta" }, el("a", { class: "band-link", href: `/bandas/${encodeURIComponent(entry.band.slug)}`, text: entry.band.name }))
             : el("p", { class: "meta", text: `${entryLabel || "Creada por"} ${entry.creator} · ${entry.aiTool}` }),
-          entry.audioUrl ? el("audio", { controls: true, preload: "none", src: entry.audioUrl, class: "entry-audio" }) : null
+          entry.audioUrl ? (audioButton ? audioButton(entry, contest) : el("audio", { controls: true, preload: "none", src: entry.audioUrl, class: "entry-audio" })) : null
         );
         if (canVote) {
           const rating = el("div", { class: "arena-rating", role: "group", "aria-label": `Valorar ${entry.title}` });
@@ -199,7 +199,7 @@ window.GrooveArena = (() => {
   };
 
   // Selector de concursos de un tipo + concurso seleccionado.
-  const mountContestList = async (root, type, { emptyText, entryLabel, onSelect } = {}) => {
+  const mountContestList = async (root, type, { emptyText, entryLabel, onSelect, audioButton } = {}) => {
     const selectWrap = el("div", { class: "contest-picker" });
     const view = el("div", { class: "contest-view" });
     root.replaceChildren(selectWrap, view);
@@ -218,7 +218,7 @@ window.GrooveArena = (() => {
       contests.map((contest) => el("option", { value: contest.id, text: `${contest.title}${contest.genre ? ` · ${contest.genre}` : ""} — ${phaseLabel[contest.phase] || ""}` })));
     const show = () => {
       const chosen = contests.find((contest) => String(contest.id) === select.value);
-      renderContest(view, select.value, { entryLabel });
+      renderContest(view, select.value, { entryLabel, audioButton });
       onSelect?.(chosen);
     };
     select.addEventListener("change", show);
