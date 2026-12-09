@@ -5,6 +5,7 @@ import {
 import { decide, reverifyBand } from "../../_shared/eligibility.js";
 import { emailEnabled, escapeHtml, sendEmail } from "../../_shared/email.js";
 import { createResetLink } from "../../_shared/accounts.js";
+import { REPORT_REASONS, hideTarget } from "../../_shared/reports.js";
 
 // Panel de administración: todas las rutas exigen `Authorization: Bearer <ADMIN_TOKEN>`.
 //
@@ -22,6 +23,9 @@ import { createResetLink } from "../../_shared/accounts.js";
 // POST /api/admin/contests       { type, title, genre?, description?, opensAt, closesAt }
 // POST /api/admin/contests/:id/close
 // POST /api/admin/contests/:id/performance { bandId, eventDate?, venue?, videoUrl?, status? }
+// GET  /api/admin/reports?status=open|all          → denuncias (las abiertas primero)
+// POST /api/admin/reports/:id    { action: hide|dismiss|reopen, note? } — hide retira el contenido y cierra sus denuncias
+// GET  /api/admin/backup                           → copia completa de la base de datos en JSON (descarga)
 
 const DATE_RE = /^\d{4}-\d{2}-\d{2}( \d{2}:\d{2}(:\d{2})?)?$/;
 const toSqlDate = (value, field) => {
@@ -282,6 +286,70 @@ const routes = {
       "UPDATE contests SET status = 'closed', winner_entry_id = ?, closed_at = datetime('now') WHERE id = ?"
     ).bind(overall?.id ?? null, id).run();
     return json({ ok: true, overall, byGenre });
+  },
+
+  "GET reports": async (env, _data, _id, request) => {
+    const all = new URL(request.url).searchParams.get("status") === "all";
+    const { results } = await env.GROOVECAVE_DB.prepare(`
+      SELECT r.*,
+        CASE r.target_type
+          WHEN 'track' THEN (SELECT t.title || ' · ' || b.name FROM tracks t JOIN bands b ON b.id = t.band_id WHERE t.id = r.target_id)
+          WHEN 'band' THEN (SELECT name FROM bands WHERE id = r.target_id)
+          WHEN 'product' THEN (SELECT p.title || ' · ' || b.name FROM products p JOIN bands b ON b.id = p.band_id WHERE p.id = r.target_id)
+          WHEN 'ai_song' THEN (SELECT title || ' · ' || creator_name FROM ai_songs WHERE id = r.target_id)
+        END AS target_name,
+        CASE r.target_type
+          WHEN 'track' THEN (SELECT b.slug FROM tracks t JOIN bands b ON b.id = t.band_id WHERE t.id = r.target_id)
+          WHEN 'band' THEN (SELECT slug FROM bands WHERE id = r.target_id)
+          WHEN 'product' THEN (SELECT b.slug FROM products p JOIN bands b ON b.id = p.band_id WHERE p.id = r.target_id)
+        END AS band_slug,
+        CASE r.target_type
+          WHEN 'track' THEN (SELECT r2_key FROM tracks WHERE id = r.target_id)
+          WHEN 'ai_song' THEN (SELECT r2_key FROM ai_songs WHERE id = r.target_id)
+        END AS r2_key,
+        (SELECT COUNT(*) FROM reports x WHERE x.target_type = r.target_type AND x.target_id = r.target_id) AS reports_on_target
+      FROM reports r ${all ? "" : "WHERE r.status = 'open'"}
+      ORDER BY (r.status = 'open') DESC, r.created_at DESC LIMIT 300
+    `).all();
+    return json({
+      reports: results.map(({ r2_key: key, ...r }) => ({ ...r, reasonText: REPORT_REASONS[r.reason] || r.reason, audioUrl: key ? `/api/audio/${key}` : null })),
+      adminEmail: Boolean(env.ADMIN_EMAIL && emailEnabled(env))
+    });
+  },
+
+  "POST reports/:id": async (env, data, id) => {
+    const action = reviewAction(data, ["hide", "dismiss", "reopen"]);
+    const report = await env.GROOVECAVE_DB.prepare("SELECT * FROM reports WHERE id = ?").bind(id).first();
+    if (!report) throw new HttpError(404, "Denuncia no encontrada.");
+    const note = str(data.note, { max: 500, field: "La nota" }) || null;
+    if (action === "reopen") {
+      await env.GROOVECAVE_DB.prepare("UPDATE reports SET status = 'open', resolved_at = NULL WHERE id = ?").bind(id).run();
+      return json({ ok: true, status: "open" });
+    }
+    if (action === "dismiss") {
+      await env.GROOVECAVE_DB.prepare("UPDATE reports SET status = 'dismissed', resolution_note = ?, resolved_at = datetime('now') WHERE id = ?").bind(note, id).run();
+      return json({ ok: true, status: "dismissed" });
+    }
+    await hideTarget(env, report.target_type, report.target_id);
+    // Al retirar el contenido se cierran todas sus denuncias abiertas.
+    await env.GROOVECAVE_DB.prepare(
+      "UPDATE reports SET status = 'hidden', resolution_note = COALESCE(?, resolution_note), resolved_at = datetime('now') WHERE target_type = ? AND target_id = ? AND status = 'open'"
+    ).bind(note, report.target_type, report.target_id).run();
+    return json({ ok: true, status: "hidden" });
+  },
+
+  // Copia completa: todas las tablas con todas sus filas. Para restaurar, ver web/README.md.
+  "GET backup": async (env) => {
+    const { results: tables } = await env.GROOVECAVE_DB.prepare(
+      "SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' AND name NOT LIKE '_cf_%' AND name NOT LIKE 'legacy_%' AND name NOT IN ('rate_limits', 'stat_seen') ORDER BY name"
+    ).all();
+    const dump = { app: "groovecave", format: 1, createdAt: new Date().toISOString(), tables: {} };
+    for (const { name } of tables) {
+      if (!/^[a-z_][a-z0-9_]*$/i.test(name)) continue;
+      dump.tables[name] = (await env.GROOVECAVE_DB.prepare(`SELECT * FROM "${name}"`).all()).results;
+    }
+    const stamp = dump.createdAt.slice(0, 16).replace(/[-:T]/g, "");
+    return json(dump, 200, { "Content-Disposition": `attachment; filename="groovecave-${stamp}.json"` });
   },
 
   "POST contests/:id/performance": async (env, data, id) => {

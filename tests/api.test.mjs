@@ -34,6 +34,7 @@ import * as webhook from "../web/functions/api/shop/webhook.js";
 import { hmac } from "../web/functions/_shared/lib.js";
 import * as robots from "../web/functions/robots.txt.js";
 import * as sitemap from "../web/functions/sitemap.xml.js";
+import * as reports from "../web/functions/api/reports.js";
 import { existsSync, readFileSync } from "node:fs";
 
 // --- Simuladores ----------------------------------------------------------
@@ -896,4 +897,77 @@ test("tienda: tras pagar se vuelve a la tienda de la app", async () => {
   const product = await call(portalShop.onRequestPost, env, { method: "POST", body: { bandKey: band.bandKey, action: "create", title: "Taza", price: "9" } });
   await call(checkout.onRequestPost, env, { method: "POST", body: { productId: product.data.id } });
   assert.equal(stripeCalls.at(-1).success_url, "https://groovecave.test/tienda?pedido=ok");
+});
+
+test("denuncias: oyente o anónimo con anti-spam, panel retira el contenido y cierra sus denuncias", async () => {
+  const env = makeEnv({ RESEND_API_KEY: "re_x", MAIL_FROM: "GrooveCave <hola@ex.com>", ADMIN_EMAIL: "admin@ex.com" });
+  const band = await approvedBandWithTrack(env, "Ruido Blanco", "Rock");
+  const report = (body, extra = {}) => call(reports.onRequestPost, env, { method: "POST", body, ...extra });
+
+  assert.equal((await report({ type: "track", id: band.trackId, reason: "spam" })).status, 400, "sin sesión exige anti-spam");
+  assert.equal((await report({ type: "nada", id: 1, reason: "spam", turnstileToken: "ok" })).status, 400);
+  assert.equal((await report({ type: "track", id: band.trackId, reason: "inventado", turnstileToken: "ok" })).status, 400);
+  assert.equal((await report({ type: "track", id: band.trackId, reason: "copyright", details: "Es una canción mía publicada en 2019", turnstileToken: "ok" })).status, 400, "derechos de autor exige email");
+  assert.equal((await report({ type: "track", id: band.trackId, reason: "copyright", details: "corto", email: "autor@ex.com", turnstileToken: "ok" })).status, 400, "exige explicación");
+  assert.equal((await report({ type: "track", id: 9999, reason: "spam", turnstileToken: "ok" })).status, 404);
+
+  const before = sentEmails.length;
+  const first = await report({ type: "track", id: band.trackId, reason: "copyright", details: "Es una canción mía publicada en 2019", email: "autor@ex.com", turnstileToken: "ok" });
+  assert.equal(first.status, 201, JSON.stringify(first.data));
+  assert.equal(sentEmails.length, before + 1, "aviso al titular");
+  assert.deepEqual(sentEmails.at(-1).to, ["admin@ex.com"]);
+
+  const cookie = cookieOf(await meCall(env, "POST", ["register"], { email: "oy@ex.com", password: "secreta123", displayName: "Oy", consent: true, turnstileToken: "ok" }));
+  const second = await report({ type: "track", id: band.trackId, reason: "offensive" }, { headers: { Cookie: cookie } });
+  assert.equal(second.status, 201, "con sesión no hace falta anti-spam");
+  const onBand = await report({ type: "band", id: band.bandId, reason: "impersonation", turnstileToken: "ok" });
+  assert.equal(onBand.status, 201);
+
+  const ip = "10.9.9.9";
+  for (let i = 0; i < 10; i++) await report({ type: "band", id: band.bandId, reason: "spam", turnstileToken: "ok" }, { ip });
+  assert.equal((await report({ type: "band", id: band.bandId, reason: "spam", turnstileToken: "ok" }, { ip })).status, 429);
+
+  assert.equal((await call(admin.onRequestGet, env, { params: { path: ["reports"] } })).status, 401);
+  const list = await adminCall(env, "GET", ["reports"]);
+  const trackReports = list.data.reports.filter((r) => r.target_type === "track");
+  assert.equal(trackReports.length, 2);
+  assert.equal(trackReports[0].reports_on_target, 2);
+  assert.match(trackReports[0].target_name, /Ruido Blanco/);
+  assert.ok(trackReports[0].audioUrl.startsWith("/api/audio/"));
+
+  const dismissed = await adminCall(env, "POST", ["reports", String(onBand.data.id)], { action: "dismiss", note: "Es la banda real" });
+  assert.equal(dismissed.data.status, "dismissed");
+  assert.equal((await call(bandSlug.onRequestGet, env, { params: { slug: "ruido-blanco" } })).status, 200, "descartar no retira nada");
+
+  const hidden = await adminCall(env, "POST", ["reports", String(first.data.id)], { action: "hide" });
+  assert.equal(hidden.data.status, "hidden");
+  const profile = await call(bandSlug.onRequestGet, env, { params: { slug: "ruido-blanco" } });
+  assert.equal(profile.data.tracks.length, 0, "la canción ya no se publica");
+  const open = await adminCall(env, "GET", ["reports"]);
+  assert.equal(open.data.reports.filter((r) => r.target_type === "track").length, 0, "se cierran todas las denuncias de esa canción");
+  const all = await call(admin.onRequestGet, env, { path: "/api/admin/reports?status=all", params: { path: ["reports"] }, headers: { Authorization: `Bearer ${ADMIN}` } });
+  assert.equal(all.data.reports.filter((r) => r.status === "hidden").length, 2);
+  assert.equal((await report({ type: "track", id: band.trackId, reason: "spam", turnstileToken: "ok" })).status, 404, "ya no se puede denunciar lo retirado");
+});
+
+test("copia de seguridad: el panel descarga todas las tablas en JSON", async () => {
+  const env = makeEnv();
+  await approvedBandWithTrack(env, "Copia Segura", "Jazz");
+  assert.equal((await call(admin.onRequestGet, env, { params: { path: ["backup"] } })).status, 401);
+  const backup = await adminCall(env, "GET", ["backup"]);
+  assert.equal(backup.status, 200);
+  assert.match(backup.headers.get("Content-Disposition"), /attachment; filename="groovecave-\d{12}\.json"/);
+  assert.equal(backup.data.app, "groovecave");
+  assert.equal(backup.data.tables.bands.length, 1);
+  assert.equal(backup.data.tables.tracks.length, 1);
+  assert.ok("reports" in backup.data.tables && "listeners" in backup.data.tables);
+  assert.ok(!("rate_limits" in backup.data.tables), "no copia datos temporales");
+});
+
+test("copias automáticas: el workflow exporta D1 a R2 cada día", () => {
+  const wf = readFileSync(new URL("../.github/workflows/copia-base-datos.yml", import.meta.url), "utf8");
+  assert.match(wf, /cron:/);
+  assert.match(wf, /d1 export/);
+  assert.match(wf, /r2 object put/);
+  assert.match(wf, /CLOUDFLARE_API_TOKEN/);
 });

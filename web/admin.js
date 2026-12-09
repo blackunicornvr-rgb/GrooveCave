@@ -177,13 +177,42 @@
   };
 
   const load = async () => {
-    const [pending, contests, waitlist, shop, bands] = await Promise.all([request("GET", "pending"), request("GET", "contests"), request("GET", "waitlist"), request("GET", "shop"), request("GET", bandQuery())]);
+    const [pending, contests, waitlist, shop, bands, reports] = await Promise.all([request("GET", "pending"), request("GET", "contests"), request("GET", "waitlist"), request("GET", "shop"), request("GET", bandQuery()), request("GET", reportsQuery()).catch(() => null)]);
+    if (reports) renderReports(reports);
+    else $("reportsStatus").textContent = "No se pudieron cargar las denuncias. ¿Has aplicado la migración db/migrations/0007_denuncias.sql en D1?";
     renderBands(bands);
     renderPending(pending);
     renderContests(contests);
     renderWaitlist(waitlist);
     renderShop(shop);
   };
+
+  const TARGET_LABEL = { track: "Canción", band: "Banda", product: "Producto", ai_song: "Canción IA" };
+  const REPORT_STATUS = { open: ["pending", "Abierta"], hidden: ["rejected", "Contenido retirado"], dismissed: ["approved", "Descartada"] };
+  const renderReports = (data) => {
+    const open = data.reports.filter((r) => r.status === "open").length;
+    $("reportsStatus").textContent = `${open} ${open === 1 ? "denuncia abierta" : "denuncias abiertas"}.${data.adminEmail ? " Te avisamos por email de cada denuncia nueva." : " Para recibir un email con cada denuncia, configura ADMIN_EMAIL (y Resend) en Cloudflare."}`;
+    $("reportsList").replaceChildren(...(data.reports.length ? data.reports.map((r) => {
+      const [pillClass, pillText] = REPORT_STATUS[r.status] || ["pending", r.status];
+      const hideText = { track: "Retirar la canción", band: "Suspender la banda", product: "Retirar el producto", ai_song: "Retirar la canción IA" }[r.target_type];
+      return el("li", { class: "portal-item" },
+        el("header", {}, el("strong", { text: `${TARGET_LABEL[r.target_type] || r.target_type}: ${r.target_name || `#${r.target_id} (ya no existe)`}` }), el("span", { class: `pill ${pillClass}`, text: pillText })),
+        el("p", { text: `${r.reasonText}${r.reports_on_target > 1 ? ` · ${r.reports_on_target} denuncias sobre este contenido` : ""} · ${fmtDate(r.created_at)}` }),
+        r.details ? el("p", { text: `«${r.details}»` }) : null,
+        el("p", { text: [r.reporter_name, r.reporter_email].filter(Boolean).join(" · ") || "Anónima" }),
+        r.resolution_note ? el("p", { text: `Nota: ${r.resolution_note}` }) : null,
+        el("div", { class: "portal-actions" },
+          r.band_slug ? el("a", { class: "button button-small button-dark", href: `/bandas/${encodeURIComponent(r.band_slug)}`, target: "_blank", rel: "noopener", text: "Ver perfil" }) : null,
+          r.audioUrl ? preview(r.audioUrl) : null,
+          r.status === "open"
+            ? [
+              el("button", { type: "button", class: "button button-small button-primary", text: hideText, onclick: () => { if (confirm(`${hideText}: «${r.target_name}». Dejará de verse en la web. ¿Seguro?`)) act("POST", `reports/${r.id}`, { action: "hide" }, "Contenido retirado y denuncias cerradas.")(); } }),
+              el("button", { type: "button", class: "button button-small button-dark", text: "Descartar", onclick: () => { const note = prompt("Motivo para descartarla (opcional):") ?? null; if (note !== null) act("POST", `reports/${r.id}`, { action: "dismiss", note }, "Denuncia descartada.")(); } })
+            ]
+            : el("button", { type: "button", class: "button button-small button-dark", text: "Reabrir", onclick: act("POST", `reports/${r.id}`, { action: "reopen" }, "Denuncia reabierta.") })));
+    }) : [empty("No hay denuncias. ¡Buena señal!")]));
+  };
+  const reportsQuery = () => ($("reportsAll").checked ? "reports?status=all" : "reports");
 
   const login = async (value) => {
     token = value.trim();
@@ -204,6 +233,24 @@
   $("bandSearch").addEventListener("submit", async (event) => {
     event.preventDefault();
     try { renderBands(await request("GET", bandQuery())); } catch (error) { say(error.message); }
+  });
+  $("reportsAll").addEventListener("change", async () => {
+    try { renderReports(await request("GET", reportsQuery())); } catch (error) { say(error.message); }
+  });
+  $("backupBtn").addEventListener("click", async () => {
+    const button = $("backupBtn");
+    button.disabled = true;
+    try {
+      const response = await fetch("/api/admin/backup", { headers: { Authorization: `Bearer ${token}` } });
+      if (!response.ok) throw new Error("No se pudo generar la copia.");
+      const name = (response.headers.get("Content-Disposition") || "").match(/filename="([^"]+)"/)?.[1] || "groovecave.json";
+      const url = URL.createObjectURL(await response.blob());
+      const link = el("a", { href: url, download: name });
+      document.body.append(link); link.click(); link.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 5000);
+      say("Copia descargada.");
+    } catch (error) { say(error.message); }
+    finally { button.disabled = false; }
   });
   $("resetLinkForm").addEventListener("submit", async (event) => {
     event.preventDefault();

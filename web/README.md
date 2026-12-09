@@ -74,7 +74,7 @@ Con ellos se envían automáticamente la clave a cada banda aprobada, el aviso d
 1. **Datos legales:** rellena `web/legal/datos-titular.js` (titular, NIF, domicilio y email). Hasta entonces, las páginas legales muestran esos datos resaltados como «pendiente». Los textos son una base razonable para España (RGPD, LOPDGDD, LSSI y ley de consumidores), pero conviene que los revise un profesional, sobre todo las condiciones de venta si activas Stripe.
 2. **Imagen al compartir:** la portada usa `https://groovecave.pages.dev/assets/og-groovecave.png`. Si usas un dominio propio, cambia esa URL en `index.html`.
 
-**Base de datos:** ejecuta en orden `db/migrations/0002_plataforma.sql` `db/migrations/0003_perfiles_banda.sql`, `db/migrations/0004_criterio_independientes.sql` `db/migrations/0005_tienda_oyentes_estadisticas.sql` y `db/migrations/0006_recuperar_contrasena.sql` en la consola de D1 (es aditiva; `db/schema.sql` contiene el esquema completo para bases nuevas).
+**Base de datos:** ejecuta en orden `db/migrations/0002_plataforma.sql` `db/migrations/0003_perfiles_banda.sql`, `db/migrations/0004_criterio_independientes.sql` `db/migrations/0005_tienda_oyentes_estadisticas.sql` `db/migrations/0006_recuperar_contrasena.sql` y `db/migrations/0007_denuncias.sql` en la consola de D1 (es aditiva; `db/schema.sql` contiene el esquema completo para bases nuevas).
 
 ## 6. Comprobar el despliegue
 
@@ -147,3 +147,27 @@ La web pública es una app de una sola página (`web/index.html` + `web/app/`). 
 - Rutas: `/`, `/buscar`, `/genero/<género>`, `/bandas/<nombre>`, `/biblioteca`, `/concursos`, `/tienda`, `/para-bandas`. Cloudflare Pages sirve `index.html` en cualquier ruta sin archivo (modo SPA), así que **no debe existir un `404.html`** en `web/`.
 - `/bandas/<nombre>` lo genera una Function que devuelve la app con el perfil ya cargado y las etiquetas para compartir en redes.
 - Las páginas `cuenta.html` (recuperar o borrar la cuenta), `banda.html` (portal), `admin.html` y `legal/` se mantienen aparte con la misma estética (`app/bridge.css`).
+
+## Denuncias de contenido
+
+Cada canción, banda y producto tiene un botón «Denunciar» (⚑). Quien denuncia elige el motivo (derechos de autor, contenido ofensivo, spam, suplantación, contenido ilegal u otro) y lo explica. Sin sesión de oyente pasa la comprobación anti-spam; para derechos de autor se pide un email de contacto. Máximo 10 denuncias por conexión y hora.
+
+En `/admin.html`, apartado **Denuncias**, ves las abiertas (con el audio si es una canción) y puedes:
+
+- **Retirar** el contenido: la canción o el producto dejan de publicarse, o la banda queda suspendida. Se cierran todas las denuncias sobre ese contenido.
+- **Descartar** la denuncia, con una nota opcional.
+
+Para recibir un email con cada denuncia nueva, añade la variable `ADMIN_EMAIL` (texto) en Cloudflare, además de Resend (`RESEND_API_KEY` y `MAIL_FROM`).
+
+## Copias de seguridad
+
+Hay tres capas:
+
+1. **Time Travel de D1 (ya activo, sin hacer nada):** Cloudflare guarda el historial de la base y permite volver a cualquier minuto de los últimos 7 días (30 en el plan de pago): `npx wrangler d1 time-travel restore groovecave --timestamp=2026-12-09T10:00:00Z`.
+2. **Copia diaria automática en R2:** el workflow `.github/workflows/copia-base-datos.yml` exporta cada noche la base completa (`.sql.gz`) al bucket privado `groovecave-backups` (carpeta `d1/`) y borra las de más de 90 días. Para activarlo, una sola vez:
+   - En Cloudflare → **My Profile → API Tokens → Create Token → Custom token**, con permisos de cuenta **D1: Edit** y **Workers R2 Storage: Edit**. Copia el token.
+   - En GitHub → el repositorio → **Settings → Secrets and variables → Actions → New repository secret**: crea `CLOUDFLARE_API_TOKEN` (el token) y `CLOUDFLARE_ACCOUNT_ID` (el id de tu cuenta, que aparece en la URL del panel de Cloudflare y en Workers & Pages → Overview).
+   - En **Actions → Copia de la base de datos → Run workflow** lanza la primera copia para comprobar que funciona.
+3. **Copia manual desde el panel:** botón «Descargar copia» en `/admin.html` (JSON con todas las tablas).
+
+**Restaurar una copia de R2** (en una base nueva, para no pisar la actual): descarga el archivo desde R2, descomprímelo con `gunzip` y ejecuta `npx wrangler d1 create groovecave-restaurada` y `npx wrangler d1 execute groovecave-restaurada --remote --file=groovecave-AAAAMMDD-HHMM.sql`. Después cambia el binding `GROOVECAVE_DB` de Pages a la base restaurada.
