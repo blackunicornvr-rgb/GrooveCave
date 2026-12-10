@@ -26,6 +26,11 @@
         <p class="form-message" id="adminMessage" aria-live="polite"></p>
         <div id="newKey" hidden class="portal-panel"><h2>Clave de banda generada</h2><p>Cópiala y envíasela a la banda por email. No se volverá a mostrar.</p><p id="newKeyFor"></p><div class="key-box" id="newKeyValue"></div></div>
         <div class="stat-cards" id="overview"></div>
+        <section class="portal-panel"><h2>Denuncias</h2>
+          <p class="arena-note" id="reportsStatus"></p>
+          <div class="portal-actions"><label class="arena-note"><input type="checkbox" id="reportsAll" /> Ver también las ya resueltas</label></div>
+          <ul class="portal-list" id="reportsList"></ul>
+        </section>
         <section class="portal-panel"><h2>Bandas pendientes</h2><ul class="portal-list" id="pendingBands"></ul></section>
         <section class="portal-panel"><h2>Todas las bandas</h2>
           <form class="portal-actions" id="bandSearch"><input type="search" name="q" placeholder="Nombre, email o ciudad" aria-label="Buscar bandas" /><select name="status" aria-label="Estado"><option value="">Todas</option><option value="approved">Aprobadas</option><option value="pending">Pendientes</option><option value="rejected">Rechazadas o suspendidas</option></select><button class="button button-small button-primary" type="submit">Buscar</button></form>
@@ -48,6 +53,10 @@
           <p class="arena-note">Si un oyente no puede recuperar su contraseña (por ejemplo, si no hay email configurado), genera aquí un enlace y envíaselo.</p>
           <form class="portal-actions" id="resetLinkForm"><input type="email" name="email" placeholder="Email del oyente" aria-label="Email del oyente" required /><button class="button button-small button-primary" type="submit">Generar enlace</button></form>
           <p class="key-box" id="resetLinkOut" aria-live="polite"></p>
+        </section>
+        <section class="portal-panel"><h2>Copia de seguridad</h2>
+          <p class="arena-note">Descarga ahora una copia completa de la base de datos (bandas, canciones, oyentes, concursos, pedidos…) en un archivo JSON. Guárdala en un sitio privado: contiene datos personales. Además, si configuraste la copia automática, cada noche se guarda otra en Cloudflare R2.</p>
+          <div class="portal-actions"><button class="button button-small button-primary" type="button" id="backupBtn">Descargar copia</button></div>
         </section>
         <section class="portal-panel"><h2>Lista de espera</h2><ul class="portal-list" id="waitlist"></ul></section>
       </div>

@@ -11,7 +11,7 @@ const contestAudio = (entry, contest) => {
   const btn = h("button", { class: "btn btn-ghost btn-sm", type: "button", style: { justifySelf: "start", margin: "6px 0" }, onclick: () => playTrack(track, contest.title) }, icon("play", "i"), "Escuchar");
   return btn;
 };
-import { trackList, trackCard, bandCard, productCard, shelf, empty, skeletonRail, legalFooter, mountTurnstile, resetTurnstile } from "./components.js";
+import { trackList, trackCard, bandCard, productCard, shelf, empty, skeletonRail, legalFooter, mountTurnstile, resetTurnstile, openReport } from "./components.js";
 
 const L = () => window.GrooveListener;
 const loadTracks = async () => (await cached("/api/tracks").catch(() => ({ tracks: [] }))).tracks || [];
@@ -185,7 +185,8 @@ export const bandView = async (view, { slug }, initial) => {
   } }, icon("share"));
   const mainPlay = h("button", { class: "play-fab", type: "button", "aria-label": `Reproducir ${band.name}`, disabled: !tracks.length, onclick: () => playList(tracks, 0, band.name) }, icon("play"));
   const shuffleBtn = h("button", { class: "icon-btn", type: "button", "aria-label": "Reproducir en aleatorio", onclick: () => { const i = Math.floor(Math.random() * tracks.length); playList(tracks, i, band.name); } }, icon("shuffle"));
-  view.append(h("div", { class: "action-bar" }, mainPlay, tracks.length > 1 ? shuffleBtn : null, follow, share));
+  const report = h("button", { class: "icon-btn", type: "button", "aria-label": `Denunciar a ${band.name}`, title: "Denunciar", onclick: () => openReport({ type: "band", id: band.id, name: band.name }) }, icon("flag"));
+  view.append(h("div", { class: "action-bar" }, mainPlay, tracks.length > 1 ? shuffleBtn : null, follow, share, report));
   const syncPlay = () => { const on = tracks.some(isCurrent) && isPlaying(); mainPlay.replaceChildren(icon(on ? "pause" : "play")); };
   const off = onPlayerChange(syncPlay); syncPlay();
   L()?.sync();

@@ -22,6 +22,7 @@ const routes = [
   [/^\/api\/images\/(.+)$/, "images/[[path]].js", (m) => ({ path: m[1].split("/") })],
   [/^\/bandas\/([^/]+)$/, "../bandas/[slug].js", (m) => ({ slug: decodeURIComponent(m[1]) })],
   [/^\/api\/voter$/, "voter.js", () => ({})],
+  [/^\/api\/reports$/, "reports.js", () => ({})],
   [/^\/api\/contests$/, "contests/index.js", () => ({})],
   [/^\/api\/contests\/(\d+)$/, "contests/[id]/index.js", (m) => ({ id: m[1] })],
   [/^\/api\/contests\/(\d+)\/(vote|enter|ai-submit|perform)$/, null, (m) => ({ id: m[1] })],

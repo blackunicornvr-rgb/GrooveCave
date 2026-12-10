@@ -1,5 +1,5 @@
 // Componentes visuales reutilizables: filas de canciones, tarjetas, estanterías y productos.
-import { h, icon, coverEl, fmtPrice, $$ } from "./core.js";
+import { h, icon, coverEl, fmtPrice, api, toast, $$ } from "./core.js";
 import { playList, isCurrent, isPlaying, isFavorite, toggleFavorite, addToQueue, onPlayerChange } from "./player.js";
 
 export const eq = () => h("span", { class: `eq${isPlaying() ? "" : " paused"}`, "aria-hidden": "true" }, h("i"), h("i"), h("i"));
@@ -9,6 +9,7 @@ export const trackRow = (list, index, context, { showCover = true, showBand = tr
   const t = list[index];
   const fav = h("button", { class: `icon-btn fav${isFavorite(t) ? " is-on" : ""}`, type: "button", "aria-label": `Favorito: ${t.title}`, "aria-pressed": String(isFavorite(t)), onclick: (e) => { e.stopPropagation(); toggleFavorite(t); } }, icon(isFavorite(t) ? "heart-fill" : "heart"));
   const add = t.demo ? null : h("button", { class: "icon-btn", type: "button", "data-add": t.id, "aria-label": `Añadir «${t.title}» a una lista`, onclick: (e) => e.stopPropagation() }, icon("plus"));
+  const flag = t.demo ? null : h("button", { class: "icon-btn report-btn", type: "button", "aria-label": `Denunciar «${t.title}»`, title: "Denunciar", onclick: (e) => { e.stopPropagation(); openReport({ type: "track", id: t.id, name: `${t.title}${t.band ? ` · ${t.band}` : ""}` }); } }, icon("flag"));
   const row = h("li", {
     class: `track-row${isCurrent(t) ? " is-current" : ""}`, tabindex: "0", "data-key": `${t.demo ? "d" : "t"}${t.id}`,
     onclick: () => playList(list, index, context),
@@ -20,7 +21,7 @@ export const trackRow = (list, index, context, { showCover = true, showBand = tr
     h("div", { class: "meta" },
       h("strong", {}, t.title, t.demo ? h("span", { class: "demo-badge", text: "DEMO" }) : null),
       showBand ? h("span", {}, t.band_slug ? h("a", { href: `/bandas/${encodeURIComponent(t.band_slug)}`, "data-link": true, text: t.band, onclick: (e) => e.stopPropagation() }) : t.band, t.genre ? ` · ${t.genre}` : "") : h("span", { text: t.genre || "" })),
-    h("div", { class: "row-actions" }, fav, add));
+    h("div", { class: "row-actions" }, fav, add, flag));
   return row;
 };
 
@@ -56,7 +57,8 @@ export const productCard = (p) => h("article", { class: "product" },
     p.band_slug ? h("a", { class: "band-link", href: `/bandas/${encodeURIComponent(p.band_slug)}`, "data-link": true, text: p.band }) : null,
     p.description ? h("span", { class: "muted", style: { fontSize: ".86rem" }, text: p.description }) : null,
     h("span", { class: "price", text: fmtPrice(p.price_cents, p.currency) }),
-    h("button", { class: "btn btn-primary", type: "button", "data-buy": p.id, disabled: p.soldOut, text: p.soldOut ? "Agotado" : "Comprar" })));
+    h("button", { class: "btn btn-primary", type: "button", "data-buy": p.id, disabled: p.soldOut, text: p.soldOut ? "Agotado" : "Comprar" }),
+    h("button", { class: "report-link", type: "button", text: "Denunciar", onclick: () => openReport({ type: "product", id: p.id, name: `${p.title}${p.band ? ` · ${p.band}` : ""}` }) })));
 
 export const shelf = (title, items, { link, linkText = "Mostrar todo", rail = true } = {}) => h("section", { class: "shelf" },
   h("div", { class: "shelf-head" }, h("h2", { text: title }), link ? h("a", { href: link, "data-link": true, text: linkText }) : null),
@@ -86,3 +88,67 @@ export const mountTurnstile = (container) => {
   return () => window.turnstile?.getResponse?.(container.dataset.widget) || container.querySelector('[name="cf-turnstile-response"]')?.value || "";
 };
 export const resetTurnstile = (container) => { try { window.turnstile?.reset(container.dataset.widget); } catch { /* nada */ } };
+
+// ---------- Denunciar contenido ----------
+const REASONS = [
+  ["copyright", "Infringe derechos de autor (es mi obra o la represento)"],
+  ["offensive", "Contenido ofensivo, odio o acoso"],
+  ["spam", "Spam o engaño"],
+  ["impersonation", "Suplanta a otra persona o banda"],
+  ["illegal", "Otro contenido ilegal"],
+  ["other", "Otro motivo"]
+];
+
+// Abre un diálogo para denunciar una canción, banda o producto. target = { type, id, name }.
+export const openReport = (target) => {
+  document.querySelector("dialog.report-dialog")?.remove();
+  const logged = Boolean(window.GrooveListener?.me);
+  const ts = logged ? null : h("div", { class: "turnstile-wrap" });
+  const getToken = ts ? mountTurnstile(ts) : () => "";
+  const msg = h("p", { class: "form-msg", "aria-live": "polite" });
+  const emailInput = h("input", { type: "email", name: "email", maxlength: "254", autocomplete: "email" });
+  const emailLabel = h("span", { text: "Tu email (opcional, no se publica)" });
+  const details = h("textarea", { name: "details", maxlength: "2000", rows: "4", placeholder: "Cuéntanos qué pasa. Si es tu obra, indica cuál es y dónde se publicó." });
+  const reason = h("select", { name: "reason", required: true, onchange: () => {
+    emailInput.required = reason.value === "copyright";
+    emailLabel.textContent = reason.value === "copyright" ? "Tu email (obligatorio para derechos de autor, no se publica)" : "Tu email (opcional, no se publica)";
+  } }, h("option", { value: "", text: "Elige un motivo" }), REASONS.map(([value, text]) => h("option", { value, text })));
+  const submit = h("button", { class: "btn btn-primary", type: "submit", text: "Enviar denuncia" });
+  const close = () => { dialog.close(); dialog.remove(); };
+  const form = h("form", { class: "form", onsubmit: async (e) => {
+    e.preventDefault();
+    submit.disabled = true;
+    msg.textContent = "Enviando…";
+    try {
+      await api("/api/reports", {
+        type: target.type, id: target.id, reason: reason.value, details: details.value,
+        name: form.elements.name.value, email: emailInput.value, turnstileToken: getToken()
+      });
+      form.replaceChildren(h("p", { class: "notice", text: "Gracias. Hemos recibido tu denuncia y la revisaremos lo antes posible. Si el contenido incumple las normas, lo retiraremos." }),
+        h("button", { class: "btn btn-ghost", type: "button", text: "Cerrar", onclick: close }));
+      toast("Denuncia enviada.");
+    } catch (error) {
+      msg.textContent = error.message;
+      if (ts) resetTurnstile(ts);
+      submit.disabled = false;
+    }
+  } },
+    h("label", {}, "Motivo", reason),
+    h("label", {}, "Explicación", details),
+    h("div", { class: "form-row" },
+      h("label", {}, "Tu nombre (opcional)", h("input", { name: "name", maxlength: "100", autocomplete: "name" })),
+      h("label", {}, emailLabel, emailInput)),
+    ts,
+    h("p", { class: "muted", style: { fontSize: ".82rem", margin: 0 } }, "Usaremos estos datos solo para gestionar la denuncia. ",
+      h("a", { href: "/legal/privacidad.html", target: "_blank", style: { color: "var(--gold)" }, text: "Privacidad" })),
+    msg,
+    h("div", { style: { display: "flex", gap: "10px", justifyContent: "flex-end" } },
+      h("button", { class: "btn btn-ghost", type: "button", text: "Cancelar", onclick: close }), submit));
+  const dialog = h("dialog", { class: "report-dialog", "aria-labelledby": "reportTitle", oncancel: (e) => { e.preventDefault(); close(); }, onclick: (e) => { if (e.target === dialog) close(); } },
+    h("div", { class: "report-box" },
+      h("h2", { id: "reportTitle", text: "Denunciar contenido" }),
+      h("p", { class: "muted", style: { margin: "0 0 14px" }, text: target.name }),
+      form));
+  document.body.append(dialog);
+  dialog.showModal();
+};
