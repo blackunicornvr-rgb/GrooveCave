@@ -1,6 +1,23 @@
 // Componentes visuales reutilizables: filas de canciones, tarjetas, estanterías y productos.
 import { h, icon, coverEl, fmtPrice, api, toast, $$ } from "./core.js";
-import { playList, isCurrent, isPlaying, isFavorite, toggleFavorite, addToQueue, onPlayerChange } from "./player.js";
+import { playList, isCurrent, isPlaying, isFavorite, toggleFavorite, addToQueue, playNext, onPlayerChange } from "./player.js";
+
+// Menú «Cola»: reproducir a continuación o añadir al final (botón de la fila o clic derecho).
+export const openQueueMenu = (track, anchor, point) => {
+  document.getElementById("gcQueueMenu")?.remove();
+  const close = () => { menu.remove(); document.removeEventListener("pointerdown", outside, true); document.removeEventListener("keydown", esc); };
+  const item = (text, fn) => h("button", { type: "button", role: "menuitem", text, onclick: () => { close(); fn(track); } });
+  const menu = h("div", { id: "gcQueueMenu", class: "gc-menu", role: "menu", "aria-label": `Cola: ${track.title}` },
+    h("p", { text: "Cola" }), item("Reproducir a continuación", playNext), item("Añadir al final de la cola", addToQueue));
+  document.body.append(menu);
+  const rect = point ? { right: point.x + menu.offsetWidth, bottom: point.y } : anchor.getBoundingClientRect();
+  menu.style.top = `${Math.min(window.scrollY + rect.bottom + 6, window.scrollY + window.innerHeight - menu.offsetHeight - 12)}px`;
+  menu.style.left = `${Math.max(12, Math.min(rect.right - menu.offsetWidth, window.innerWidth - menu.offsetWidth - 12))}px`;
+  const outside = (e) => { if (!menu.contains(e.target)) close(); };
+  const esc = (e) => { if (e.key === "Escape") { close(); anchor?.focus(); } };
+  setTimeout(() => { document.addEventListener("pointerdown", outside, true); document.addEventListener("keydown", esc); }, 0);
+  menu.querySelector("button").focus();
+};
 
 export const eq = () => h("span", { class: `eq${isPlaying() ? "" : " paused"}`, "aria-hidden": "true" }, h("i"), h("i"), h("i"));
 
@@ -9,19 +26,20 @@ export const trackRow = (list, index, context, { showCover = true, showBand = tr
   const t = list[index];
   const fav = h("button", { class: `icon-btn fav${isFavorite(t) ? " is-on" : ""}`, type: "button", "aria-label": `Favorito: ${t.title}`, "aria-pressed": String(isFavorite(t)), onclick: (e) => { e.stopPropagation(); toggleFavorite(t); } }, icon(isFavorite(t) ? "heart-fill" : "heart"));
   const add = t.demo ? null : h("button", { class: "icon-btn", type: "button", "data-add": t.id, "aria-label": `Añadir «${t.title}» a una lista`, onclick: (e) => e.stopPropagation() }, icon("plus"));
+  const queueBtn = h("button", { class: "icon-btn queue-btn", type: "button", "aria-label": `Añadir «${t.title}» a la cola`, title: "Añadir a la cola", "aria-haspopup": "menu", onclick: (e) => { e.stopPropagation(); openQueueMenu(t, e.currentTarget); } }, icon("queue"));
   const flag = t.demo ? null : h("button", { class: "icon-btn report-btn", type: "button", "aria-label": `Denunciar «${t.title}»`, title: "Denunciar", onclick: (e) => { e.stopPropagation(); openReport({ type: "track", id: t.id, name: `${t.title}${t.band ? ` · ${t.band}` : ""}` }); } }, icon("flag"));
   const row = h("li", {
     class: `track-row${isCurrent(t) ? " is-current" : ""}`, tabindex: "0", "data-key": `${t.demo ? "d" : "t"}${t.id}`,
     onclick: () => playList(list, index, context),
     onkeydown: (e) => { if (e.key === "Enter") playList(list, index, context); },
-    oncontextmenu: (e) => { e.preventDefault(); addToQueue(t); }
+    oncontextmenu: (e) => { e.preventDefault(); openQueueMenu(t, row, { x: e.clientX, y: e.clientY }); }
   },
     h("span", { class: "num" }, isCurrent(t) ? eq() : [h("span", { class: "n", text: index + 1 }), h("span", { class: "row-play" }, icon("play"))]),
     showCover ? coverEl(t) : h("span"),
     h("div", { class: "meta" },
       h("strong", {}, t.title, t.demo ? h("span", { class: "demo-badge", text: "DEMO" }) : null),
       showBand ? h("span", {}, t.band_slug ? h("a", { href: `/bandas/${encodeURIComponent(t.band_slug)}`, "data-link": true, text: t.band, onclick: (e) => e.stopPropagation() }) : t.band, t.genre ? ` · ${t.genre}` : "") : h("span", { text: t.genre || "" })),
-    h("div", { class: "row-actions" }, fav, add, flag));
+    h("div", { class: "row-actions" }, fav, queueBtn, add, flag));
   return row;
 };
 

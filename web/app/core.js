@@ -124,12 +124,12 @@ export const dominantColor = (url) => new Promise((resolve) => {
 });
 
 const hexToRgb = (hex) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
-export const setBandColor = async (item) => {
-  const root = document.documentElement;
+export const setBandColor = async (item, ...targets) => {
+  if (!targets.length) targets = [document.documentElement];
   let rgb = null;
   if (item?.photoUrl) rgb = await dominantColor(item.photoUrl);
   if (!rgb) rgb = hexToRgb(paletteFor(item?.band || item?.name || "gc")[0]).map((v) => Math.round(v * 0.7));
-  root.style.setProperty("--band", rgb.join(", "));
+  targets.forEach((el) => el?.style.setProperty("--band", rgb.join(", ")));
 };
 export const resetBandColor = () => document.documentElement.style.setProperty("--band", "240, 168, 58");
 
