@@ -36,6 +36,11 @@ import * as robots from "../web/functions/robots.txt.js";
 import * as sitemap from "../web/functions/sitemap.xml.js";
 import * as reports from "../web/functions/api/reports.js";
 import { existsSync, readFileSync } from "node:fs";
+import * as events from "../web/functions/api/events/index.js";
+import * as eventCheckout from "../web/functions/api/events/checkout.js";
+import * as portalEvents from "../web/functions/api/band-portal/events.js";
+import * as ticketPage from "../web/functions/entradas/[[path]].js";
+import { normalizeCode, formatCode, qrSvg } from "../web/functions/_shared/tickets.js";
 
 // --- Simuladores ----------------------------------------------------------
 
@@ -69,6 +74,12 @@ globalThis.fetch = async function (url) {
     stripeCalls.push(Object.fromEntries(new URLSearchParams(String(arguments[1]?.body))));
     return Response.json({ id: `cs_test_${stripeCalls.length}`, url: `https://checkout.stripe.com/c/pay/cs_test_${stripeCalls.length}` });
   }
+  if (target.includes("api.stripe.com/v1/refunds")) {
+    const body = Object.fromEntries(new URLSearchParams(String(arguments[1]?.body)));
+    refundCalls.push(body);
+    if (body.payment_intent === "pi_falla") return Response.json({ error: { message: "no" } }, { status: 400 });
+    return Response.json({ id: `re_${refundCalls.length}`, status: "succeeded" });
+  }
   if (target.includes("api.resend.com/emails")) {
     sentEmails.push(JSON.parse(arguments[1].body));
     return Response.json({ id: `email_${sentEmails.length}` });
@@ -76,6 +87,7 @@ globalThis.fetch = async function (url) {
   throw new Error(`fetch inesperado: ${target}`);
 };
 const stripeCalls = [];
+const refundCalls = [];
 const sentEmails = [];
 
 const ADMIN = "admin-token-de-pruebas-suficientemente-largo";
@@ -970,4 +982,197 @@ test("copias automáticas: el workflow exporta D1 a R2 cada día", () => {
   assert.match(wf, /d1 export/);
   assert.match(wf, /r2 object put/);
   assert.match(wf, /CLOUDFLARE_API_TOKEN/);
+});
+
+// --- Entradas para conciertos ---------------------------------------------
+
+const inDays = (days, hour = 21) => { const d = new Date(Date.now() + days * 86400_000); d.setUTCHours(hour, 0, 0, 0); return d.toISOString(); };
+const stripeEvent = async (env, type, object) => {
+  const body = JSON.stringify({ type, data: { object } });
+  const t = Math.floor(Date.now() / 1000);
+  return webhook.onRequestPost({ env, params: {}, request: new Request("https://groovecave.test/api/shop/webhook", { method: "POST", body, headers: { "Stripe-Signature": `t=${t},v1=${await hmac("whsec_test", `${t}.${body}`)}` } }) });
+};
+const page = async (env, path) => {
+  const res = await ticketPage.onRequestGet({ env, params: { path: path.split("/") }, request: new Request(`https://groovecave.test/entradas/${path}`, { headers: { "CF-Connecting-IP": `10.1.0.${ipCounter++}` } }) });
+  return { status: res.status, html: await res.text(), headers: res.headers };
+};
+
+test("entradas: códigos legibles y QR en SVG", () => {
+  assert.equal(normalizeCode("abcd-efgh-jkmn"), "ABCDEFGHJKMN");
+  assert.equal(normalizeCode("https://groovecave.test/entradas/0O1I-L234-5678"), "001112345678", "O→0 e I/L→1");
+  assert.equal(normalizeCode("corto"), null);
+  assert.equal(normalizeCode("ABCD-EFGH-JKMU"), null, "la U no está en el alfabeto");
+  assert.equal(formatCode("ABCDEFGHJKMN"), "ABCD-EFGH-JKMN");
+  const svg = qrSvg("https://groovecave.test/entradas/ABCDEFGHJKMN");
+  assert.match(svg, /^<svg[^>]+viewBox="0 0 \d+ \d+"/);
+  assert.ok(svg.length > 2000);
+});
+
+test("entradas: la banda publica un concierto, el fan compra, recibe el QR y se valida en la puerta", async () => {
+  sentEmails.length = 0;
+  const env = makeEnv({ ...MAIL, STRIPE_SECRET_KEY: "sk_test_x", STRIPE_WEBHOOK_SECRET: "whsec_test", COMMISSION_PERCENT: "10" });
+  const band = await approvedBandWithTrack(env, "Sala Llena", "Rock");
+  const ev = (body) => call(portalEvents.onRequestPost, env, { method: "POST", body: { bandKey: band.bandKey, ...body } });
+  const base = { title: "Gira de invierno", venue: "Sala Sol", city: "Madrid", address: "C/ Jardines 3", startsAt: inDays(20), price: "12,50", capacity: "3" };
+
+  assert.equal((await ev({ action: "create", ...base, price: "0" })).status, 400, "precio mínimo");
+  assert.equal((await ev({ action: "create", ...base, startsAt: inDays(-1) })).status, 400, "fecha pasada");
+  assert.equal((await ev({ action: "create", ...base, capacity: "0" })).status, 400, "aforo");
+  const created = await ev({ action: "create", ...base });
+  assert.equal(created.status, 201, JSON.stringify(created.data));
+  const eventId = created.data.id;
+
+  const list = await call(events.onRequestGet, env, { path: "/api/events?band=sala-llena" });
+  assert.equal(list.data.events.length, 1);
+  assert.equal(list.data.events[0].remaining, 3);
+  assert.equal(list.data.events[0].band, "Sala Llena");
+  assert.equal((await call(bandSlug.onRequestGet, env, { params: { slug: "sala-llena" } })).data.events.length, 1, "aparece en el perfil");
+
+  // Compra con cuenta iniciada: reserva, Stripe y comisión del 5 % (la paga la banda), aparte de la de la tienda.
+  const cookie = cookieOf(await meCall(env, "POST", ["register"], { email: "fan@ex.com", password: "secreta123", displayName: "Fan", consent: true, turnstileToken: "ok" }));
+  assert.equal((await call(eventCheckout.onRequestPost, env, { method: "POST", body: { eventId, quantity: 7 } })).status, 400, "máximo por pedido");
+  assert.equal((await call(eventCheckout.onRequestPost, env, { method: "POST", body: { eventId, quantity: 4 } })).status, 409, "no caben 4");
+  const buy = await call(eventCheckout.onRequestPost, env, { method: "POST", body: { eventId, quantity: 2 }, headers: { Cookie: cookie } });
+  assert.equal(buy.status, 200, JSON.stringify(buy.data));
+  const sent = stripeCalls.at(-1);
+  assert.equal(sent["line_items[0][price_data][unit_amount]"], "1250");
+  assert.equal(sent["line_items[0][quantity]"], "2");
+  assert.equal(sent.success_url, "https://groovecave.test/entradas/pedido/{CHECKOUT_SESSION_ID}");
+  assert.equal(sent.customer_email, "fan@ex.com");
+  assert.equal(sent["metadata[kind]"], "ticket");
+  const sessionId = `cs_test_${stripeCalls.length}`;
+  const order = env.GROOVECAVE_DB.db.prepare("SELECT * FROM ticket_orders").get();
+  assert.equal(order.amount_cents, 2500);
+  assert.equal(order.commission_cents, 125);
+
+  // La reserva ocupa plaza: solo queda 1.
+  assert.equal((await call(events.onRequestGet, env, {})).data.events[0].remaining, 1);
+  assert.equal((await call(eventCheckout.onRequestPost, env, { method: "POST", body: { eventId, quantity: 2 } })).status, 409);
+  assert.match((await page(env, `pedido/${sessionId}`)).html, /Confirmando tu pago/);
+
+  // Stripe confirma el pago (dos veces: no duplica entradas).
+  const paidSession = { id: sessionId, metadata: { kind: "ticket" }, payment_status: "paid", payment_intent: "pi_123", customer_details: { email: "fan@ex.com", name: "Ana Fan" } };
+  assert.equal((await stripeEvent(env, "checkout.session.completed", paidSession)).status, 200);
+  assert.equal((await stripeEvent(env, "checkout.session.completed", paidSession)).status, 200);
+  const tickets = env.GROOVECAVE_DB.db.prepare("SELECT * FROM tickets ORDER BY id").all();
+  assert.equal(tickets.length, 2);
+  assert.notEqual(tickets[0].code, tickets[1].code);
+  assert.equal(env.GROOVECAVE_DB.db.prepare("SELECT COUNT(*) AS n FROM orders").get().n, 0, "no toca los pedidos de la tienda");
+  const mail = sentEmails.find((m) => /Tus entradas/.test(m.subject));
+  assert.deepEqual(mail.to, ["fan@ex.com"]);
+  assert.ok(mail.html.includes(`/entradas/${tickets[0].code}`) && mail.html.includes(`/entradas/${tickets[1].code}`));
+
+  // Páginas de las entradas con QR.
+  const orderPage = await page(env, `pedido/${sessionId}`);
+  assert.equal(orderPage.status, 200);
+  assert.equal((orderPage.html.match(/<svg/g) || []).length, 2);
+  assert.match(orderPage.html, /Entrada 1 de 2/);
+  assert.match(orderPage.headers.get("X-Robots-Tag"), /noindex/);
+  const one = await page(env, formatCode(tickets[0].code).toLowerCase());
+  assert.equal(one.status, 200, "acepta el código con guiones y en minúsculas");
+  assert.match(one.html, /Ana Fan/);
+  assert.match(one.html, /Válida/);
+  assert.equal((await page(env, "ABCDEFGHJKMN")).status, 404);
+  assert.equal((await page(env, "pedido/cs_inventado_123456")).status, 404);
+
+  // Mis entradas en la cuenta.
+  const mine = await meCall(env, "GET", ["tickets"], undefined, cookie);
+  assert.equal(mine.data.tickets.length, 1);
+  assert.equal(mine.data.tickets[0].codes.length, 2);
+  assert.equal(mine.data.tickets[0].orderUrl, `/entradas/pedido/${sessionId}`);
+
+  // Portal: ventas, lista de la puerta y control de acceso.
+  const portalList = await ev({ action: "list" });
+  assert.equal(portalList.data.commissionPercent, 5);
+  assert.equal(portalList.data.events[0].paid_tickets, 2);
+  assert.equal(portalList.data.events[0].earnings_cents, 2375);
+  assert.equal((await ev({ action: "tickets", eventId })).data.tickets[0].buyer_name, "Ana Fan");
+  const url = `https://groovecave.test/entradas/${tickets[0].code}`;
+  const first = await ev({ action: "checkin", code: url, eventId });
+  assert.equal(first.data.ok, true, JSON.stringify(first.data));
+  assert.equal(first.data.buyerName, "Ana Fan");
+  const again = await ev({ action: "checkin", code: url });
+  assert.equal(again.data.result, "used");
+  assert.match((await page(env, tickets[0].code)).html, /Ya usada/);
+  assert.equal((await ev({ action: "checkin", code: "nada" })).data.result, "invalid");
+  const other = await approvedBandWithTrack(env, "Otra Sala", "Rock");
+  const foreign = await call(portalEvents.onRequestPost, env, { method: "POST", body: { bandKey: other.bandKey, action: "checkin", code: tickets[1].code } });
+  assert.equal(foreign.data.result, "unknown", "otra banda no puede validar entradas ajenas");
+  assert.equal((await call(portalEvents.onRequestPost, env, { method: "POST", body: { bandKey: other.bandKey, action: "update", eventId, ...base } })).status, 404);
+
+  // Con entradas vendidas no se cambia el precio ni se baja el aforo por debajo de lo vendido.
+  assert.equal((await ev({ action: "update", eventId, ...base, price: "15" })).status, 409);
+  assert.equal((await ev({ action: "update", eventId, ...base, capacity: "1" })).status, 409);
+  assert.equal((await ev({ action: "update", eventId, ...base, venue: "Sala Sol (sótano)", capacity: "50" })).status, 200);
+
+  // Panel: lo que se debe a la banda (95 %) y pago.
+  const adminTickets = await adminCall(env, "GET", ["tickets"]);
+  assert.equal(adminTickets.data.owed[0].owed_cents, 2375);
+  assert.equal(adminTickets.data.owed[0].commission_cents, 125);
+  await adminCall(env, "POST", ["ticket-orders", String(order.id)], { action: "payout" });
+  assert.equal((await adminCall(env, "GET", ["tickets"])).data.owed.length, 0);
+});
+
+test("entradas: reservas caducadas liberan plaza y la cancelación reembolsa a todos", async () => {
+  sentEmails.length = 0;
+  const env = makeEnv({ ...MAIL, STRIPE_SECRET_KEY: "sk_test_x", STRIPE_WEBHOOK_SECRET: "whsec_test", ADMIN_EMAIL: "admin@ex.com" });
+  const band = await approvedBandWithTrack(env, "Gira Corta", "Jazz");
+  const ev = (body) => call(portalEvents.onRequestPost, env, { method: "POST", body: { bandKey: band.bandKey, ...body } });
+  const { data: { id: eventId } } = await ev({ action: "create", title: "Única fecha", venue: "Club", city: "Bilbao", startsAt: inDays(5), price: "10", capacity: "2" });
+
+  await call(eventCheckout.onRequestPost, env, { method: "POST", body: { eventId, quantity: 2 } });
+  const expired = `cs_test_${stripeCalls.length}`;
+  assert.equal((await call(eventCheckout.onRequestPost, env, { method: "POST", body: { eventId, quantity: 1 } })).status, 409, "agotadas mientras hay reserva");
+  await stripeEvent(env, "checkout.session.expired", { id: expired, metadata: { kind: "ticket" } });
+  assert.match((await page(env, `pedido/${expired}`)).html, /no se completó/);
+  // Una reserva antigua (más de 31 minutos) tampoco cuenta aunque no llegue el aviso de Stripe.
+  await call(eventCheckout.onRequestPost, env, { method: "POST", body: { eventId, quantity: 1 } });
+  env.GROOVECAVE_DB.db.prepare("UPDATE ticket_orders SET created_at = datetime('now', '-40 minutes') WHERE status = 'pending'").run();
+  assert.equal((await call(events.onRequestGet, env, {})).data.events[0].remaining, 2);
+
+  const buyers = [];
+  for (const [i, pi] of [["1", "pi_ok"], ["2", "pi_falla"]]) {
+    await call(eventCheckout.onRequestPost, env, { method: "POST", body: { eventId, quantity: 1 } });
+    const id = `cs_test_${stripeCalls.length}`;
+    await stripeEvent(env, "checkout.session.completed", { id, metadata: { kind: "ticket" }, payment_status: "paid", payment_intent: pi, customer_details: { email: `comprador${i}@ex.com`, name: `C${i}` } });
+    buyers.push(id);
+  }
+  assert.equal((await call(events.onRequestGet, env, {})).data.events[0].soldOut, true);
+
+  // La banda cancela: deja de venderse y se avisa al equipo para reembolsar.
+  const cancel = await ev({ action: "cancel", eventId });
+  assert.equal(cancel.data.paidTickets, 2);
+  assert.deepEqual(sentEmails.at(-1).to, ["admin@ex.com"]);
+  assert.equal((await call(events.onRequestGet, env, {})).data.events.length, 0);
+  assert.equal((await ev({ action: "status", eventId, status: "active" })).status, 409);
+
+  // El panel reembolsa: uno sale bien y otro falla (queda pendiente para reintentar).
+  const refund = await adminCall(env, "POST", ["events", String(eventId)], { action: "refund" });
+  assert.equal(refund.data.refunded, 1);
+  assert.equal(refund.data.failed.length, 1);
+  assert.equal(refundCalls.at(-2).payment_intent, "pi_ok");
+  assert.ok(sentEmails.some((m) => m.to[0] === "comprador1@ex.com" && /cancelado/.test(m.subject)));
+  assert.match((await page(env, `pedido/${buyers[0]}`)).html, /reembolsado/);
+  const code = env.GROOVECAVE_DB.db.prepare("SELECT t.code FROM tickets t JOIN ticket_orders o ON o.id = t.order_id WHERE o.payment_intent = 'pi_ok'").get().code;
+  assert.equal((await ev({ action: "checkin", code })).data.result, "void");
+  assert.match((await page(env, code)).html, /Concierto cancelado/);
+});
+
+test("entradas: sin Stripe usa el enlace externo y el admin puede retirar un concierto", async () => {
+  const env = makeEnv();
+  const band = await approvedBandWithTrack(env, "Puerta Fuera", "Folk");
+  const ev = (body) => call(portalEvents.onRequestPost, env, { method: "POST", body: { bandKey: band.bandKey, ...body } });
+  const a = await ev({ action: "create", title: "Con enlace", venue: "Bar", city: "Vigo", startsAt: inDays(3), price: "8", capacity: "100", externalUrl: "https://entradas.example.com/x" });
+  const b = await ev({ action: "create", title: "Sin enlace", venue: "Bar", city: "Vigo", startsAt: inDays(4), price: "8", capacity: "100" });
+  const ext = await call(eventCheckout.onRequestPost, env, { method: "POST", body: { eventId: a.data.id } });
+  assert.equal(ext.data.external, true);
+  assert.equal(ext.data.url, "https://entradas.example.com/x");
+  assert.equal((await call(eventCheckout.onRequestPost, env, { method: "POST", body: { eventId: b.data.id } })).status, 503);
+  assert.equal(env.GROOVECAVE_DB.db.prepare("SELECT COUNT(*) AS n FROM ticket_orders").get().n, 0);
+
+  await adminCall(env, "POST", ["events", String(a.data.id)], { action: "block" });
+  assert.equal((await ev({ action: "status", eventId: a.data.id, status: "active" })).status, 403);
+  assert.equal((await call(events.onRequestGet, env, {})).data.events.length, 1);
+  await ev({ action: "status", eventId: b.data.id, status: "hidden" });
+  assert.equal((await call(events.onRequestGet, env, {})).data.events.length, 0);
 });

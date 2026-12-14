@@ -11,7 +11,7 @@ const contestAudio = (entry, contest) => {
   const btn = h("button", { class: "btn btn-ghost btn-sm", type: "button", style: { justifySelf: "start", margin: "6px 0" }, onclick: () => playTrack(track, contest.title) }, icon("play", "i"), "Escuchar");
   return btn;
 };
-import { trackList, trackCard, bandCard, productCard, shelf, empty, skeletonRail, legalFooter, mountTurnstile, resetTurnstile, openReport } from "./components.js";
+import { trackList, trackCard, bandCard, productCard, eventCard, shelf, empty, skeletonRail, legalFooter, mountTurnstile, resetTurnstile, openReport } from "./components.js";
 
 const L = () => window.GrooveListener;
 const loadTracks = async () => (await cached("/api/tracks").catch(() => ({ tracks: [] }))).tracks || [];
@@ -67,6 +67,11 @@ export const homeView = async (view) => {
     h("div", {}, h("p", { class: "kicker", style: { color: "var(--moss)" }, text: "Canciones IA × directo" }), h("h2", { class: "display-l", text: "Crea con IA. Una banda real la toca en directo." }),
       h("p", { text: "Un concurso por género. La comunidad vota y la canción ganadora sube a un escenario de verdad." }),
       h("span", { class: "btn btn-ghost" }, "Ver concursos ", icon("right", "i"))))));
+
+  // Próximos conciertos
+  const { events = [] } = await cached("/api/events").catch(() => ({}));
+  if (events.length) rest.append(h("section", { class: "shelf" }, h("div", { class: "shelf-head" }, h("h2", { text: "Próximos conciertos" }), h("a", { href: "/conciertos", "data-link": true, text: "Ver todos" })),
+    h("div", { class: "event-list" }, events.slice(0, 3).map((e) => eventCard(e)))));
 
   // Merch
   const { products = [] } = await cached("/api/shop").catch(() => ({}));
@@ -162,7 +167,7 @@ export const bandView = async (view, { slug }, initial) => {
     }
     view.replaceChildren();
   }
-  const { band, tracks: rawTracks, products = [], history } = data;
+  const { band, tracks: rawTracks, products = [], history, events = [] } = data;
   setTitle(band.name);
   await setBandColor({ ...band, band: band.name });
   const tracks = rawTracks.map((t) => ({ ...t, band: band.name, band_slug: band.slug, photoUrl: band.photoUrl }));
@@ -202,6 +207,12 @@ export const bandView = async (view, { slug }, initial) => {
       history.performances.map((p) => h("li", {}, h("strong", { text: `🎸 ${p.song || "Canción IA ganadora"}` }), h("span", { text: [p.status === "done" ? "Tocada en directo" : "Próximo directo", fmtDate(p.event_date), p.venue].filter(Boolean).join(" · ") }), p.video_url ? h("a", { href: p.video_url, target: "_blank", rel: "noopener", style: { color: "var(--gold)", fontWeight: 700 }, text: "Ver el directo" }) : null)),
       history.contests.map((c) => h("li", {}, h("strong", { text: `${c.result.startsWith("ganadora") ? "🏆 " : ""}${c.title}` }), h("span", { text: `${c.result} · «${c.track || ""}»${c.votes ? ` · ${c.average.toFixed(2)} ★` : ""}` }))))) : null);
   view.append(h("div", { class: "two-col", style: { marginTop: "12px" } }, left, right));
+  if (events.length) {
+    const gigs = h("section", { class: "shelf", id: "conciertos" }, h("div", { class: "shelf-head" }, h("h2", { text: "Próximos conciertos" })),
+      h("div", { class: "event-list" }, events.map((e) => eventCard({ ...e, band: band.name }, { showBand: false }))));
+    view.append(gigs);
+    if (location.hash === "#conciertos") setTimeout(() => gigs.scrollIntoView({ behavior: "smooth" }), 200);
+  }
   if (products.length) {
     const merch = shelf(`Merch de ${band.name}`, products.map((p) => h("div", {}, productCard({ ...p, band: band.name }))));
     merch.id = "merch";
@@ -222,7 +233,9 @@ export const libraryView = async (view) => {
   const body = h("div");
   view.append(body);
   const paint = async () => {
-    const data = await api("/api/me/library");
+    const [data, tickets] = await Promise.all([api("/api/me/library"), api("/api/me/tickets").catch(() => ({ tickets: [] }))]);
+    const ticketsSlot = tickets.tickets.length ? h("section", { class: "shelf" }, h("div", { class: "shelf-head" }, h("h2", { text: "Tus entradas" }), h("a", { href: "/conciertos", "data-link": true, text: "Más conciertos" })),
+      h("div", { class: "event-list" }, tickets.tickets.map(ticketRow))) : null;
     const favs = data.favorites.map((t) => ({ ...t }));
     const favHero = h("section", { class: "hero-feature", style: { minHeight: "0", marginTop: "18px", background: "linear-gradient(135deg,#5b2a4a,#e86a83 60%,#f3c776)" } },
       h("div", {}, h("p", { class: "kicker", style: { color: "#fff" }, text: "Lista" }), h("h2", { class: "display-l", text: "Tus favoritos" }), h("p", { text: `${favs.length} ${favs.length === 1 ? "canción" : "canciones"}` })),
@@ -232,6 +245,7 @@ export const libraryView = async (view) => {
       h("section", { class: "shelf" }, h("div", { class: "shelf-head" }, h("h2", { text: "Tus listas" })),
         newPlaylistForm(paint),
         data.playlists.length ? h("div", { style: { display: "grid", gap: "12px", marginTop: "14px" } }, data.playlists.map((p) => playlistPanel(p, paint))) : h("p", { class: "muted", text: "Crea una lista y añade canciones con el botón ⊕." })),
+      ticketsSlot,
       data.follows.length ? shelf("Bandas que sigues", data.follows.map(bandCard)) : h("section", { class: "shelf" }, h("div", { class: "shelf-head" }, h("h2", { text: "Bandas que sigues" })), h("p", { class: "muted", text: "Pulsa «Seguir» en una banda para tenerla aquí." })),
       accountPanel(data.listener),
       legalFooter());
@@ -431,12 +445,50 @@ export const shopView = async (view) => {
   paint();
 };
 
+// ============================== CONCIERTOS ==============================
+export const eventsView = async (view) => {
+  setTitle("Conciertos");
+  const status = new URLSearchParams(location.search).get("compra");
+  view.append(h("section", { class: "hero-feature", style: { minHeight: "0", marginTop: "8px", background: "radial-gradient(120% 140% at 100% 0%, rgba(226,104,60,.35), transparent 60%), radial-gradient(90% 120% at 0% 100%, rgba(243,199,118,.28), transparent 60%), linear-gradient(135deg,#21170f,#140f0b)" } }, h("div", {},
+    h("p", { class: "kicker", text: "Conciertos" }), h("h1", { class: "display-l", text: "Vívelas en directo" }),
+    h("p", {}, "Entradas para los conciertos de las bandas de GrooveCave. Pagas con tarjeta, recibes el QR al momento y casi todo el dinero va para la banda. ", h("a", { href: "/legal/condiciones-venta.html#entradas", style: { textDecoration: "underline" }, text: "Condiciones" }), "."))));
+  if (status === "cancelada") view.append(h("p", { class: "notice", style: { marginTop: "16px" }, text: "Has cancelado el pago. No se ha cobrado nada y las entradas vuelven a estar disponibles." }));
+  const input = h("input", { type: "search", placeholder: "Buscar banda, sala o ciudad", "aria-label": "Buscar conciertos" });
+  const cities = h("div", { class: "chips", style: { marginTop: "14px" } });
+  const list = h("div", { class: "event-list", style: { marginTop: "16px" } });
+  view.append(h("div", { class: "search-box", style: { marginTop: "20px" } }, icon("search", "i"), input), cities, list, legalFooter());
+  const { events = [], maxPerOrder = 6 } = await cached("/api/events", 30_000).catch(() => ({}));
+  let city = "";
+  const norm = (s) => String(s || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+  const paint = () => {
+    const q = norm(input.value.trim());
+    const shown = events.filter((e) => (!city || e.city === city) && (!q || norm(`${e.band} ${e.title} ${e.venue} ${e.city}`).includes(q)));
+    list.replaceChildren(...(shown.length ? shown.map((e) => eventCard(e, { maxPerOrder })) : [empty(events.length ? "No hay conciertos que coincidan" : "Pronto habrá conciertos", events.length ? "" : "Las bandas están preparando sus fechas. Sigue a tus favoritas para no perderte nada.")]));
+  };
+  const allCities = [...new Set(events.map((e) => e.city))].sort();
+  if (allCities.length > 1) cities.append(...["", ...allCities].map((c) => h("button", { class: "chip", type: "button", "aria-pressed": String(c === city), text: c || "Todas", onclick: (ev) => {
+    city = c; cities.querySelectorAll(".chip").forEach((chip) => chip.setAttribute("aria-pressed", String(chip === ev.currentTarget))); paint();
+  } })));
+  input.addEventListener("input", paint);
+  paint();
+};
+
+const ticketRow = (t) => {
+  const date = new Date(`${String(t.starts_at).replace(" ", "T")}Z`).toLocaleString("es-ES", { weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
+  const state = t.status === "refunded" || t.event_status === "cancelled" ? "Cancelado · reembolsado" : `${t.quantity} ${t.quantity === 1 ? "entrada" : "entradas"}`;
+  return h("div", { class: "ticket-row" },
+    h("div", { style: { display: "grid", gap: "2px" } },
+      h("strong", { text: `${t.band} · ${t.title}` }),
+      h("span", { class: "muted", text: `${date} · ${t.venue}, ${t.city} · ${state}` })),
+    t.orderUrl && t.status === "paid" ? h("a", { class: "btn btn-primary btn-sm", href: t.orderUrl, text: "Ver entradas (QR)" }) : null);
+};
+
 // ============================== PARA BANDAS ==============================
 export const forBandsView = async (view) => {
   setTitle("Para bandas");
   view.append(h("section", { class: "hero-feature", style: { marginTop: "8px" } }, h("div", {},
     h("p", { class: "kicker", text: "Para bandas" }), h("h1", { class: "display-xl" }, "Tu música, ", h("span", { class: "gradient-text", text: "tu escenario" })),
-    h("p", { text: "Perfil propio, estadísticas reales, tienda de merch, la Banda del Mes y la oportunidad de tocar en directo las canciones IA ganadoras. Sin multinacionales de por medio." }),
+    h("p", { text: "Perfil propio, estadísticas reales, tienda de merch, venta de entradas para tus conciertos, la Banda del Mes y la oportunidad de tocar en directo las canciones IA ganadoras. Sin multinacionales de por medio." }),
     h("div", { class: "hero-actions" }, h("a", { class: "btn btn-primary", href: "#registro", text: "Registrar mi banda" }), h("a", { class: "btn btn-ghost", href: "/banda.html", text: "Ya tengo clave: ir al portal" })))));
   view.append(h("section", { class: "shelf" }, h("div", { class: "shelf-head" }, h("h2", { text: "¿Quién puede entrar?" })),
     h("div", { class: "grid-cards", style: { gridTemplateColumns: "repeat(auto-fit, minmax(min(280px,100%),1fr))" } },
@@ -446,7 +498,7 @@ export const forBandsView = async (view) => {
   view.append(h("ol", { class: "steps", style: { marginTop: "24px" } },
     h("li", {}, h("strong", { text: "Regístrate" }), h("span", { text: "Rellena el formulario. Lo revisamos a mano." })),
     h("li", {}, h("strong", { text: "Recibe tu clave" }), h("span", { text: "Te llega por email con el acceso a tu portal." })),
-    h("li", {}, h("strong", { text: "Sube y vende" }), h("span", { text: "Canciones, foto, merch y estadísticas en tu portal." })),
+    h("li", {}, h("strong", { text: "Sube y vende" }), h("span", { text: "Canciones, foto, merch, entradas y estadísticas en tu portal." })),
     h("li", {}, h("strong", { text: "Compite" }), h("span", { text: "Banda del Mes y directos de canciones IA." }))));
   const section = h("section", { class: "shelf", id: "registro" }, h("div", { class: "panel", style: { maxWidth: "760px" } }, h("h2", { class: "display-l", style: { marginBottom: "16px" }, text: "Registra tu banda" }), bandForm()));
   view.append(section, legalFooter());

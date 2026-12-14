@@ -11,6 +11,7 @@ import { emailEnabled, sendEmail } from "../../_shared/email.js";
 // Cuenta de oyente.
 // GET  /api/me                      → { listener, favorites:[trackId], follows:[bandId], playlists:[{id,title,tracks:[trackId]}] }
 // GET  /api/me/library              → favoritos, bandas seguidas y listas con datos completos para reproducir
+// GET  /api/me/tickets              → entradas compradas con la sesión iniciada (no por email: las cuentas no lo verifican)
 // POST /api/me/register             { email, password, displayName, consent, turnstileToken }
 // POST /api/me/login                { email, password }
 // POST /api/me/logout
@@ -86,6 +87,23 @@ const routes = {
       playlists: playlists.results.map((p) => ({
         ...p,
         tracks: playlistTracks.results.filter((t) => t.playlist_id === p.id).map(({ playlist_id: _, ...t }) => publicTrack(t))
+      }))
+    });
+  },
+
+  "GET tickets": async (env, request) => {
+    const listener = await requireListener(env, request);
+    const { results } = await env.GROOVECAVE_DB.prepare(`
+      SELECT o.id AS order_id, o.quantity, o.status, o.stripe_session_id, o.paid_at, e.title, e.venue, e.city, e.starts_at,
+             e.status AS event_status, b.name AS band, b.slug AS band_slug,
+             (SELECT group_concat(t.code) FROM tickets t WHERE t.order_id = o.id) AS codes
+      FROM ticket_orders o JOIN events e ON e.id = o.event_id JOIN bands b ON b.id = o.band_id
+      WHERE o.listener_id = ? AND o.status IN ('paid', 'refunded')
+      ORDER BY e.starts_at DESC LIMIT 100
+    `).bind(listener.id).all();
+    return json({
+      tickets: results.map(({ codes, stripe_session_id: session, ...row }) => ({
+        ...row, orderUrl: session ? `/entradas/pedido/${session}` : null, codes: codes ? codes.split(",") : []
       }))
     });
   },

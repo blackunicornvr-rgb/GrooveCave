@@ -6,6 +6,8 @@ import { decide, reverifyBand } from "../../_shared/eligibility.js";
 import { emailEnabled, escapeHtml, sendEmail } from "../../_shared/email.js";
 import { createResetLink } from "../../_shared/accounts.js";
 import { REPORT_REASONS, hideTarget } from "../../_shared/reports.js";
+import { SOLD_SQL, ticketCommissionPercent } from "../../_shared/tickets.js";
+import { refundEvent } from "../../_shared/ticket-orders.js";
 
 // Panel de administración: todas las rutas exigen `Authorization: Bearer <ADMIN_TOKEN>`.
 //
@@ -20,6 +22,9 @@ import { REPORT_REASONS, hideTarget } from "../../_shared/reports.js";
 // GET  /api/admin/shop                        → pedidos, lo que se debe a cada banda y productos
 // POST /api/admin/orders/:id     { action: payout }   — marca como pagado a la banda
 // POST /api/admin/products/:id   { action: block|unblock }
+// GET  /api/admin/tickets                     → conciertos, ventas de entradas y lo que se debe a cada banda
+// POST /api/admin/ticket-orders/:id { action: payout } — marca como pagado a la banda
+// POST /api/admin/events/:id     { action: block|unblock|refund } — refund cancela el concierto y devuelve el dinero a todos
 // POST /api/admin/contests       { type, title, genre?, description?, opensAt, closesAt }
 // POST /api/admin/contests/:id/close
 // POST /api/admin/contests/:id/performance { bandId, eventDate?, venue?, videoUrl?, status? }
@@ -207,6 +212,51 @@ const routes = {
     const result = await env.GROOVECAVE_DB.prepare("UPDATE products SET status = ?, updated_at = datetime('now') WHERE id = ?")
       .bind(action === "block" ? "blocked" : "hidden", id).run();
     if (!result.meta?.changes) throw new HttpError(404, "Producto no encontrado.");
+    return json({ ok: true });
+  },
+
+  "GET tickets": async (env) => {
+    const db = env.GROOVECAVE_DB;
+    const [events, owed, orders] = await Promise.all([
+      db.prepare(`SELECT e.id, e.title, e.venue, e.city, e.starts_at, e.price_cents, e.capacity, e.status, b.name AS band, ${SOLD_SQL} AS sold,
+                    (SELECT COUNT(*) FROM ticket_orders o WHERE o.event_id = e.id AND o.status = 'paid') AS paid_orders,
+                    (SELECT COUNT(*) FROM tickets t WHERE t.event_id = e.id AND t.status = 'used') AS checked_in
+                  FROM events e JOIN bands b ON b.id = e.band_id ORDER BY e.starts_at DESC LIMIT 300`).all(),
+      db.prepare(`SELECT b.id, b.name, b.contact_email, COUNT(*) AS orders, SUM(o.amount_cents - o.commission_cents) AS owed_cents,
+                    SUM(o.commission_cents) AS commission_cents
+                  FROM ticket_orders o JOIN bands b ON b.id = o.band_id JOIN events e ON e.id = o.event_id
+                  WHERE o.status = 'paid' AND o.payout_status = 'pending' AND e.status != 'cancelled' GROUP BY b.id ORDER BY owed_cents DESC`).all(),
+      db.prepare(`SELECT o.id, o.quantity, o.amount_cents, o.commission_cents, o.status, o.payout_status, o.buyer_name, o.buyer_email, o.paid_at,
+                    e.title AS event, e.starts_at, e.status AS event_status, b.name AS band
+                  FROM ticket_orders o JOIN events e ON e.id = o.event_id JOIN bands b ON b.id = o.band_id
+                  WHERE o.status IN ('paid', 'refunded') ORDER BY o.paid_at DESC LIMIT 300`).all()
+    ]);
+    return json({ events: events.results, owed: owed.results, orders: orders.results, commissionPercent: ticketCommissionPercent(env), checkout: Boolean(env.STRIPE_SECRET_KEY) });
+  },
+
+  "POST ticket-orders/:id": async (env, data, id) => {
+    reviewAction(data, ["payout"]);
+    const result = await env.GROOVECAVE_DB.prepare(
+      "UPDATE ticket_orders SET payout_status = 'paid', paid_out_at = datetime('now') WHERE id = ? AND status = 'paid'"
+    ).bind(id).run();
+    if (!result.meta?.changes) throw new HttpError(404, "Pedido no encontrado o sin pagar.");
+    return json({ ok: true });
+  },
+
+  "POST events/:id": async (env, data, id, request) => {
+    const action = reviewAction(data, ["block", "unblock", "refund"]);
+    const db = env.GROOVECAVE_DB;
+    const event = await db.prepare("SELECT * FROM events WHERE id = ?").bind(id).first();
+    if (!event) throw new HttpError(404, "Concierto no encontrado.");
+    if (action === "refund") {
+      const paidOut = await db.prepare("SELECT COUNT(*) AS n FROM ticket_orders WHERE event_id = ? AND status = 'paid' AND payout_status = 'paid'").bind(id).first();
+      if (Number(paidOut.n) && data.confirmPaidOut !== true) throw new HttpError(409, "Ya pagaste a la banda parte de estas entradas: recupera ese dinero antes de reembolsar (o confirma igualmente).");
+      await db.prepare("UPDATE events SET status = 'cancelled', updated_at = datetime('now') WHERE id = ?").bind(id).run();
+      const result = await refundEvent(env, new URL(request.url).origin, id);
+      return json({ ok: true, ...result });
+    }
+    if (event.status === "cancelled") throw new HttpError(409, "El concierto está cancelado.");
+    await db.prepare("UPDATE events SET status = ?, updated_at = datetime('now') WHERE id = ?").bind(action === "block" ? "blocked" : "hidden", id).run();
     return json({ ok: true });
   },
 

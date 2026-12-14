@@ -2,7 +2,7 @@
 import { route, render, enableLinks, invalidate, $ } from "./core.js";
 import { initPlayer } from "./player.js";
 import {
-  homeView, searchView, genreView, bandView, libraryView, contestsView, shopView, forBandsView, updateAccountChip
+  homeView, searchView, genreView, bandView, libraryView, contestsView, shopView, eventsView, forBandsView, updateAccountChip
 } from "./views.js";
 
 // Datos del perfil ya renderizados por el servidor (al abrir /bandas/<nombre> directamente).
@@ -20,6 +20,7 @@ route("/bandas/:slug", (view, params) => {
 route("/biblioteca", libraryView);
 route("/concursos", contestsView);
 route("/tienda", shopView);
+route("/conciertos", eventsView);
 route("/para-bandas", forBandsView);
 
 enableLinks();

@@ -152,3 +152,43 @@ export const openReport = (target) => {
   document.body.append(dialog);
   dialog.showModal();
 };
+
+// ---------- Conciertos y entradas ----------
+const eventDateParts = (value) => {
+  const date = new Date(`${String(value).replace(" ", "T")}Z`);
+  return {
+    day: date.toLocaleDateString("es-ES", { day: "numeric" }),
+    month: date.toLocaleDateString("es-ES", { month: "short" }).replace(".", ""),
+    full: date.toLocaleString("es-ES", { weekday: "long", day: "numeric", month: "long", hour: "2-digit", minute: "2-digit" })
+  };
+};
+
+// Compra de entradas: con Stripe va al pago; sin Stripe, al enlace de venta externo de la banda.
+export const buyTickets = async (event, quantity, button) => {
+  button.disabled = true;
+  try {
+    const result = await api("/api/events/checkout", { eventId: event.id, quantity });
+    if (result.external) window.open(result.url, "_blank", "noopener");
+    else window.location.href = result.url;
+  } catch (error) { toast(error.message); }
+  finally { button.disabled = false; }
+};
+
+export const eventCard = (e, { showBand = true, maxPerOrder = 6 } = {}) => {
+  const when = eventDateParts(e.starts_at);
+  const max = Math.min(maxPerOrder, e.remaining || 1);
+  const qty = h("select", { class: "input event-qty", "aria-label": `Número de entradas para ${e.title}`, disabled: e.soldOut },
+    Array.from({ length: max }, (_, i) => h("option", { value: i + 1, text: `${i + 1} ${i ? "entradas" : "entrada"}` })));
+  const buy = h("button", { class: "btn btn-primary", type: "button", disabled: e.soldOut, text: e.soldOut ? "Agotadas" : "Comprar entradas", onclick: () => buyTickets(e, Number(qty.value), buy) });
+  return h("article", { class: "event-card" },
+    h("div", { class: "event-date", "aria-hidden": "true" }, h("b", { text: when.day }), h("span", { text: when.month })),
+    h("div", { class: "event-body" },
+      showBand && e.band_slug ? h("a", { class: "band-link", href: `/bandas/${encodeURIComponent(e.band_slug)}`, "data-link": true, text: e.band }) : null,
+      h("strong", { class: "event-title", text: e.title }),
+      h("span", { class: "muted", text: `${when.full} · ${e.venue}, ${e.city}` }),
+      e.description ? h("p", { class: "muted event-desc", text: e.description }) : null,
+      e.lowStock ? h("span", { class: "event-low", text: `¡Quedan ${e.remaining}!` }) : null),
+    h("div", { class: "event-buy" },
+      h("span", { class: "price", text: fmtPrice(e.price_cents, e.currency) }),
+      e.soldOut ? null : qty, buy));
+};

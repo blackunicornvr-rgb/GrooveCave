@@ -403,6 +403,12 @@ export const bandHistory = async (env, bandId) => {
   return { contests: history, performances };
 };
 
+// Próximos conciertos de la banda. Si la migración de entradas aún no está aplicada, el perfil sigue funcionando.
+const upcomingEventsSafe = async (env, bandId) => {
+  const { upcomingEvents } = await import("./tickets.js");
+  try { return await upcomingEvents(env, { bandId, limit: 20 }); } catch (error) { console.error("events", error?.message); return []; }
+};
+
 // Datos públicos de un perfil de banda. Lo usan la API y la página /bandas/:slug.
 export const loadBandProfile = async (env, slug) => {
   const band = await env.GROOVECAVE_DB.prepare(
@@ -424,6 +430,7 @@ export const loadBandProfile = async (env, slug) => {
     products: products.results.map(({ image_key: key, ...product }) => ({
       ...product, imageUrl: key ? `/api/images/${key.replace(/^images\//, "")}` : null, soldOut: product.stock === 0
     })),
-    history: await bandHistory(env, band.id)
+    history: await bandHistory(env, band.id),
+    events: await upcomingEventsSafe(env, band.id)
   };
 };

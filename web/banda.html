@@ -41,6 +41,26 @@
           <h3 class="subhead">Pedidos</h3>
           <ul class="portal-list" id="orderList"></ul>
         </section>
+        <section class="portal-panel" id="eventsPanel"><h2>Conciertos y entradas</h2>
+          <p class="arena-note" id="eventsInfo"></p>
+          <form id="eventForm" class="waitlist-form product-form"><input type="hidden" name="eventId" />
+            <label>Nombre del concierto<input name="title" maxlength="120" placeholder="Presentación del disco «Cueva»" required /></label>
+            <div class="form-row"><label>Fecha y hora<input type="datetime-local" name="startsAtLocal" required /></label><label>Sala<input name="venue" maxlength="120" placeholder="Sala Sol" required /></label></div>
+            <div class="form-row"><label>Ciudad<input name="city" maxlength="80" required /></label><label>Dirección (opcional)<input name="address" maxlength="200" /></label></div>
+            <div class="form-row"><label>Precio por entrada (€)<input name="price" inputmode="decimal" placeholder="12" required /></label><label>Aforo (entradas a la venta)<input name="capacity" type="number" min="1" max="5000" required /></label></div>
+            <label>Descripción (opcional)<textarea name="description" rows="2" maxlength="2000" placeholder="Teloneros, hora de puertas, edad mínima…"></textarea></label>
+            <label>Enlace de venta externo (opcional, se usa si el pago con tarjeta no está activo)<input type="url" name="externalUrl" maxlength="500" placeholder="https://…" /></label>
+            <div class="portal-actions"><button class="button button-primary" type="submit" id="eventSubmit">Publicar concierto</button><button class="button button-dark" type="button" id="eventCancel" hidden>Cancelar edición</button></div>
+            <p class="form-message" id="eventMessage" aria-live="polite"></p>
+          </form>
+          <ul class="portal-list" id="eventList"></ul>
+          <h3 class="subhead">Control de acceso en la puerta</h3>
+          <p class="arena-note">Escanea el QR de cada entrada con la cámara de este móvil o escribe el código. Cada entrada solo se puede usar una vez.</p>
+          <div class="portal-actions"><select id="doorEvent" aria-label="Concierto que estás controlando"></select><button class="button button-primary" type="button" id="scanStart">Abrir cámara</button><button class="button button-dark" type="button" id="scanStop" hidden>Cerrar cámara</button></div>
+          <video id="scanVideo" class="scan-video" playsinline muted hidden></video>
+          <form id="doorForm" class="portal-actions"><input name="code" placeholder="ABCD-EFGH-JKMN" autocomplete="off" autocapitalize="characters" aria-label="Código de la entrada" /><button class="button button-dark" type="submit">Validar</button></form>
+          <div id="doorResult" class="door-result" aria-live="assertive" hidden></div>
+        </section>
         <section class="portal-panel" id="profilePanel"><h2>Tu perfil público</h2>
           <p>Así te ven los oyentes: <a class="inline-link" id="profileLink" href="#" target="_blank" rel="noopener">abrir mi perfil</a>. Comparte ese enlace en tus redes.</p>
           <div class="portal-grid">

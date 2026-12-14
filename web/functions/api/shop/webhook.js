@@ -1,16 +1,21 @@
 import { handle, json } from "../../_shared/lib.js";
 import { formatPrice, verifyStripeSignature } from "../../_shared/shop.js";
 import { escapeHtml, sendEmail } from "../../_shared/email.js";
+import { handleTicketSession } from "../../_shared/ticket-orders.js";
 
 // POST /api/shop/webhook — Stripe avisa de pagos completados o sesiones caducadas.
 // Configura en Stripe el endpoint https://<tu-dominio>/api/shop/webhook con los eventos
 // checkout.session.completed y checkout.session.expired, y guarda su secreto en STRIPE_WEBHOOK_SECRET.
+// El mismo endpoint sirve para la tienda y para las entradas de conciertos.
 export const onRequestPost = handle(async ({ request, env }) => {
   const payload = await request.text();
   await verifyStripeSignature(env, payload, request.headers.get("Stripe-Signature"));
   const event = JSON.parse(payload);
   const session = event.data?.object || {};
   const db = env.GROOVECAVE_DB;
+
+  // Las sesiones de entradas llevan metadata.kind = "ticket" (ver /api/events/checkout).
+  if (session.metadata?.kind === "ticket" && await handleTicketSession(env, request, event.type, session)) return json({ received: true });
 
   if (event.type === "checkout.session.completed" && session.payment_status === "paid") {
     const order = await db.prepare("SELECT * FROM orders WHERE stripe_session_id = ?").bind(session.id).first();
