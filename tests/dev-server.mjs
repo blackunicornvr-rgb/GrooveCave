@@ -14,11 +14,14 @@ const routes = [
   [/^\/api\/tracks$/, "tracks/index.js", () => ({})],
   [/^\/api\/audio\/(.+)$/, "audio/[[path]].js", (m) => ({ path: m[1].split("/") })],
   [/^\/api\/band-portal$/, "band-portal/index.js", () => ({})],
-  [/^\/api\/band-portal\/(profile|photo|stats|shop|product-image)$/, null, (m) => ({ portal: m[1] })],
+  [/^\/api\/band-portal\/(profile|photo|stats|shop|product-image|events)$/, null, (m) => ({ portal: m[1] })],
   [/^\/api\/me(?:\/(.*))?$/, "me/[[path]].js", (m) => ({ path: m[1] ? m[1].split("/") : [] })],
   [/^\/api\/stats\/play$/, "stats/play.js", () => ({})],
   [/^\/api\/shop$/, "shop/index.js", () => ({})],
   [/^\/api\/shop\/(checkout|webhook)$/, null, (m) => ({ shop: m[1] })],
+  [/^\/api\/events$/, "events/index.js", () => ({})],
+  [/^\/api\/events\/checkout$/, "events/checkout.js", () => ({})],
+  [/^\/entradas\/(.+)$/, "../entradas/[[path]].js", (m) => ({ path: m[1].split("/") })],
   [/^\/api\/images\/(.+)$/, "images/[[path]].js", (m) => ({ path: m[1].split("/") })],
   [/^\/bandas\/([^/]+)$/, "../bandas/[slug].js", (m) => ({ slug: decodeURIComponent(m[1]) })],
   [/^\/api\/voter$/, "voter.js", () => ({})],
@@ -181,6 +184,15 @@ const seed = async (port) => {
     db.prepare("INSERT INTO stat_daily (day, band_id, track_id, kind, count) VALUES (?, ?, ?, 'play', ?)").run(day, bandId, trackId, 5 + ((d * 7) % 23));
     db.prepare("INSERT INTO stat_daily (day, band_id, track_id, kind, count) VALUES (?, ?, 0, 'view', ?)").run(day, bandId, 2 + ((d * 5) % 9));
   }
+  // Conciertos de ejemplo y una compra pagada con dos entradas (sin Stripe en local).
+  const evCall = (body) => json("/api/band-portal/events", "POST", { bandKey: keys["Cables Rojos"], ...body });
+  const at = (days, hour) => { const d = new Date(Date.now() + days * 86400000); d.setUTCHours(hour, 0, 0, 0); return d.toISOString(); };
+  const gig = await evCall({ action: "create", title: "Presentación de «Cables Rojos»", venue: "Sala Malandar", city: "Sevilla", address: "C/ Torneo 43", startsAt: at(12, 20), price: "12", capacity: "150", description: "Puertas a las 21:30. Teloneros: Los Grillos.", externalUrl: "https://example.com/entradas" });
+  await evCall({ action: "create", title: "Acústico en la terraza", venue: "La Fábrica", city: "Madrid", startsAt: at(26, 19), price: "8,50", capacity: "12", externalUrl: "https://example.com/entradas2" });
+  db.prepare("INSERT INTO ticket_orders (event_id, band_id, quantity, amount_cents, commission_cents, stripe_session_id, status, buyer_email, buyer_name, paid_at) SELECT id, band_id, 2, 2400, 120, 'cs_test_local_demo', 'paid', 'fan@example.com', 'Ana Fan', datetime('now') FROM events WHERE id = ?").run(gig.id);
+  const orderId = db.prepare("SELECT id FROM ticket_orders WHERE stripe_session_id = 'cs_test_local_demo'").get().id;
+  db.prepare("INSERT INTO tickets (order_id, event_id, code) VALUES (?, ?, 'GR00VECAVE01'), (?, ?, 'GR00VECAVE02')").run(orderId, gig.id, orderId, gig.id);
+  console.log(`Entradas de ejemplo: http://localhost:${port}/entradas/pedido/cs_test_local_demo`);
   console.log("Datos de ejemplo cargados. Clave de banda (Cables Rojos):", keys["Cables Rojos"]);
 };
 
@@ -189,7 +201,7 @@ createServer(async (req, res) => {
   try {
     const url = new URL(req.url, "http://localhost");
     let response;
-    if (url.pathname.startsWith("/api/") || url.pathname.startsWith("/bandas/")) {
+    if (url.pathname.startsWith("/api/") || url.pathname.startsWith("/bandas/") || url.pathname.startsWith("/entradas/")) {
       response = await callApi(await toRequest(req, port));
     } else {
       let file = normalize(join(webRoot, url.pathname === "/" ? "index.html" : url.pathname));

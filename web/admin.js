@@ -139,6 +139,41 @@
         : el("button", { type: "button", class: "button button-small button-dark", text: "Retirar de la tienda", onclick: act("POST", `products/${product.id}`, { action: "block" }, "Producto retirado.") })))) : [empty("Ninguna banda vende nada aún.")]));
   };
 
+  const fmtWhen = (sql) => sql ? new Date(`${sql.replace(" ", "T")}Z`).toLocaleString("es-ES", { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" }) : "";
+  const renderTickets = (data) => {
+    if (!data) { $("ticketsStatus").textContent = "No se pudieron cargar las entradas. ¿Has aplicado la migración db/migrations/0008_entradas.sql en D1?"; return; }
+    $("ticketsStatus").textContent = data.checkout
+      ? `Venta con Stripe activa. Comisión de entradas: ${data.commissionPercent}% (la paga la banda). Paga a cada banda después del concierto y márcalo aquí.`
+      : "Stripe no está configurado: «Comprar entradas» usa el enlace externo de cada concierto.";
+    $("ticketsOwed").replaceChildren(...(data.owed.length ? data.owed.map((row) => el("li", { class: "portal-item" },
+      el("header", {}, el("strong", { text: row.name }), el("span", { class: "pill pending", text: euros(row.owed_cents) })),
+      el("p", { text: `${row.orders} pedidos · comisión GrooveCave ${euros(row.commission_cents)} · ${row.contact_email}` }))) : [empty("No se debe nada.")]));
+    const STATUS = { active: "approved", hidden: "pending", cancelled: "rejected", blocked: "rejected" };
+    $("eventsAdmin").replaceChildren(...(data.events.length ? data.events.map((e) => el("li", { class: "portal-item" },
+      el("header", {}, el("strong", { text: `${e.band} · ${e.title}` }), el("span", { class: `pill ${STATUS[e.status]}`, text: e.status })),
+      el("p", { text: `${fmtWhen(e.starts_at)} · ${e.venue}, ${e.city} · ${euros(e.price_cents)} · ${e.sold}/${e.capacity} vendidas o reservadas · ${e.checked_in} dentro` }),
+      el("div", { class: "portal-actions" },
+        e.status === "blocked" ? el("button", { type: "button", class: "button button-small button-dark", text: "Desbloquear", onclick: act("POST", `events/${e.id}`, { action: "unblock" }, "Desbloqueado (queda oculto).") }) : null,
+        ["active", "hidden"].includes(e.status) ? el("button", { type: "button", class: "button button-small button-dark", text: "Retirar", onclick: act("POST", `events/${e.id}`, { action: "block" }, "Concierto retirado.") }) : null,
+        e.paid_orders ? el("button", { type: "button", class: "button button-small button-primary", text: `Cancelar y reembolsar a todos (${e.paid_orders} pedidos)`, onclick: async () => {
+          if (!confirm(`Se devolverá el dinero con Stripe a los ${e.paid_orders} pedidos de «${e.title}» y las entradas dejarán de valer. No se puede deshacer. ¿Seguir?`)) return;
+          try {
+            let result;
+            try { result = await request("POST", `events/${e.id}`, { action: "refund" }); }
+            catch (error) {
+              if (!/recupera ese dinero/.test(error.message) || !confirm(`${error.message}\n\n¿Reembolsar igualmente?`)) throw error;
+              result = await request("POST", `events/${e.id}`, { action: "refund", confirmPaidOut: true });
+            }
+            say(`Reembolsados ${result.refunded} pedidos.${result.failed.length ? ` Fallaron ${result.failed.length} (pedidos ${result.failed.join(", ")}): vuelve a pulsar para reintentar o revísalos en Stripe.` : ""}`);
+            load();
+          } catch (error) { say(error.message); }
+        } }) : null))) : [empty("Ninguna banda ha publicado conciertos aún.")]));
+    $("ticketOrders").replaceChildren(...(data.orders.length ? data.orders.map((o) => el("li", { class: "portal-item" },
+      el("header", {}, el("strong", { text: `#${o.id} · ${o.quantity} × ${o.event} (${o.band})` }), el("span", { class: `pill ${o.status === "refunded" ? "rejected" : o.payout_status === "paid" ? "approved" : "pending"}`, text: o.status === "refunded" ? "Reembolsado" : o.payout_status === "paid" ? "Banda pagada" : "Banda por pagar" })),
+      el("p", { text: `${euros(o.amount_cents)} · para la banda ${euros(o.amount_cents - o.commission_cents)} · ${o.buyer_name || ""} ${o.buyer_email || ""} · concierto ${fmtWhen(o.starts_at)}` }),
+      o.status === "paid" && o.payout_status === "pending" && o.event_status !== "cancelled" ? el("div", { class: "portal-actions" }, el("button", { type: "button", class: "button button-small button-primary", text: "Marcar pagado a la banda", onclick: act("POST", `ticket-orders/${o.id}`, { action: "payout" }, "Pago registrado.") })) : null)) : [empty("Sin ventas todavía.")]));
+  };
+
   const GENRES = window.GrooveArena?.GENRES || [];
   const STATUS = { approved: ["approved", "Aprobada"], pending: ["pending", "Pendiente"], rejected: ["rejected", "Rechazada / suspendida"] };
   const renderBands = ({ bands, overview }) => {
@@ -177,7 +212,8 @@
   };
 
   const load = async () => {
-    const [pending, contests, waitlist, shop, bands, reports] = await Promise.all([request("GET", "pending"), request("GET", "contests"), request("GET", "waitlist"), request("GET", "shop"), request("GET", bandQuery()), request("GET", reportsQuery()).catch(() => null)]);
+    const [pending, contests, waitlist, shop, bands, reports, tickets] = await Promise.all([request("GET", "pending"), request("GET", "contests"), request("GET", "waitlist"), request("GET", "shop"), request("GET", bandQuery()), request("GET", reportsQuery()).catch(() => null), request("GET", "tickets").catch(() => null)]);
+    renderTickets(tickets);
     if (reports) renderReports(reports);
     else $("reportsStatus").textContent = "No se pudieron cargar las denuncias. ¿Has aplicado la migración db/migrations/0007_denuncias.sql en D1?";
     renderBands(bands);

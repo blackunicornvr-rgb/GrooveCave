@@ -490,7 +490,7 @@ button.cover { border: 0; padding: 0; cursor: pointer; }
   .mini-progress { position: absolute; left: 8px; right: 8px; bottom: 2px; height: 2px; border-radius: 2px; background: rgba(255, 255, 255, .15); }
   .mini-progress i { display: block; height: 100%; width: 0; background: var(--text); border-radius: inherit; }
   .tabbar {
-    position: fixed; left: 0; right: 0; bottom: 0; z-index: 41; display: grid; grid-template-columns: repeat(5, 1fr);
+    position: fixed; left: 0; right: 0; bottom: 0; z-index: 41; display: grid; grid-auto-flow: column; grid-auto-columns: 1fr;
     height: calc(var(--tabbar-h) + env(safe-area-inset-bottom)); padding-bottom: env(safe-area-inset-bottom);
     background: linear-gradient(180deg, rgba(12, 9, 7, .7), rgba(12, 9, 7, .98) 40%);
     backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px);
@@ -524,3 +524,24 @@ button.cover { border: 0; padding: 0; cursor: pointer; }
 .report-link { background: none; border: 0; padding: 6px 0 0; color: var(--muted); font: inherit; font-size: .78rem; text-decoration: underline; cursor: pointer; justify-self: start; }
 .report-link:hover { color: var(--text); }
 @media (max-width: 560px) { .report-dialog .form-row { grid-template-columns: 1fr; } }
+
+/* ---------- Conciertos y entradas ---------- */
+.event-list { display: grid; gap: 12px; }
+.event-card { display: grid; grid-template-columns: auto 1fr auto; gap: 18px; align-items: center; padding: 16px 18px; border-radius: 18px; background: var(--surface); border: 1px solid var(--line); }
+.event-date { display: grid; place-items: center; width: 64px; height: 70px; border-radius: 14px; background: linear-gradient(160deg, rgba(243,199,118,.22), rgba(226,104,60,.18)); border: 1px solid rgba(243,199,118,.35); }
+.event-date b { font-family: var(--display); font-size: 1.7rem; line-height: 1; }
+.event-date span { text-transform: uppercase; font-size: .72rem; font-weight: 800; letter-spacing: .12em; color: var(--gold); }
+.event-body { display: grid; gap: 3px; min-width: 0; }
+.event-body .band-link { color: var(--gold); font-weight: 800; font-size: .86rem; }
+.event-title { font-size: 1.08rem; }
+.event-desc { margin: 4px 0 0; font-size: .88rem; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.event-low { color: #ff9f7a; font-weight: 800; font-size: .82rem; }
+.event-buy { display: grid; gap: 8px; justify-items: end; }
+.event-buy .price { font-family: var(--display); font-weight: 800; font-size: 1.3rem; }
+.event-qty { min-height: 38px; padding: 0 10px; width: auto; }
+.ticket-row { display: flex; gap: 14px; align-items: center; justify-content: space-between; flex-wrap: wrap; padding: 14px 16px; border-radius: 14px; background: var(--surface); border: 1px solid var(--line); }
+@media (max-width: 640px) {
+  .event-card { grid-template-columns: auto minmax(0, 1fr); gap: 14px; padding: 14px; }
+  .event-buy { grid-column: 1 / -1; grid-template-columns: auto minmax(0, 1fr); align-items: center; justify-items: stretch; }
+  .event-buy .btn { grid-column: 1 / -1; }
+}

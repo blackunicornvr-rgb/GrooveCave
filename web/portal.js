@@ -1,4 +1,5 @@
-// Portal de banda: subir canciones, inscribirse en la Banda del Mes y ofrecerse a tocar canciones IA ganadoras.
+// Portal de banda: subir canciones, vender merch y entradas, controlar la puerta, inscribirse en la Banda del Mes
+// y ofrecerse a tocar canciones IA ganadoras.
 (() => {
   const { el, api, postJson, phaseLabel } = window.GrooveArena;
   const STORAGE = "gc-band-key";
@@ -171,6 +172,170 @@
     }) : [el("li", { class: "arena-empty", text: "Todavía no hay pedidos." })]));
   };
 
+
+  // ---------- Conciertos y entradas ----------
+  const eventForm = () => $("eventForm");
+  const toLocalInput = (sql) => {
+    const d = new Date(`${sql.replace(" ", "T")}Z`);
+    const pad = (n) => String(n).padStart(2, "0");
+    return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+  };
+  const fmtWhen = (sql) => new Date(`${sql.replace(" ", "T")}Z`).toLocaleString("es-ES", { weekday: "short", day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" });
+  const resetEventForm = () => {
+    eventForm().reset();
+    eventForm().elements.eventId.value = "";
+    $("eventSubmit").textContent = "Publicar concierto";
+    $("eventCancel").hidden = true;
+  };
+  let myEvents = [];
+
+  const renderEvents = async () => {
+    const data = await postJson("/api/band-portal/events", { bandKey, action: "list" });
+    // Primero los próximos (el más cercano arriba) y después los pasados o cancelados.
+    myEvents = data.events.slice().sort((a, b) => (b.upcoming - a.upcoming) || (a.upcoming ? a.starts_at.localeCompare(b.starts_at) : b.starts_at.localeCompare(a.starts_at)));
+    $("eventsInfo").textContent = data.checkout
+      ? `Los fans pagan con tarjeta en GrooveCave y reciben su entrada con código QR. Recibís el ${100 - data.commissionPercent}% del precio de cada entrada (comisión del ${data.commissionPercent}%).`
+      : "El pago con tarjeta se activará pronto. Mientras tanto, si añades un enlace de venta externo, el botón «Comprar entradas» llevará allí.";
+    const STATUS = { active: ["approved", "A la venta"], hidden: ["pending", "Oculto"], cancelled: ["rejected", "Cancelado"], blocked: ["rejected", "Retirado por GrooveCave"] };
+    $("eventList").replaceChildren(...(myEvents.length ? myEvents.map((event) => {
+      const [pillClass, pillText] = event.upcoming || event.status !== "active" ? STATUS[event.status] : ["", "Celebrado"];
+      const door = el("ul", { class: "door-list", hidden: true });
+      const live = event.upcoming && ["active", "hidden"].includes(event.status);
+      return el("li", { class: "portal-item" },
+        el("header", {}, el("strong", { text: `${event.title} · ${euros(event.price_cents)}` }), el("span", { class: `pill ${pillClass}`, text: pillText })),
+        el("p", { text: `${fmtWhen(event.starts_at)} · ${event.venue}, ${event.city}` }),
+        el("p", { text: `${event.paid_tickets} de ${event.capacity} entradas vendidas · ${event.checked_in} dentro · para la banda ${euros(event.earnings_cents)}${event.earnings_cents ? ` (${event.paid_out_cents >= event.earnings_cents ? "ya pagado" : "pendiente de pago por GrooveCave tras el concierto"})` : ""}` }),
+        el("div", { class: "portal-actions" },
+          live ? el("button", { type: "button", class: "button button-small button-dark", text: "Editar", onclick: () => {
+            const f = eventForm().elements;
+            f.eventId.value = event.id; f.title.value = event.title; f.startsAtLocal.value = toLocalInput(event.starts_at);
+            f.venue.value = event.venue; f.city.value = event.city; f.address.value = event.address || ""; f.description.value = event.description || "";
+            f.price.value = (event.price_cents / 100).toString().replace(".", ","); f.capacity.value = event.capacity; f.externalUrl.value = event.external_url || "";
+            $("eventSubmit").textContent = "Guardar cambios"; $("eventCancel").hidden = false;
+            eventForm().scrollIntoView({ behavior: "smooth" });
+          } }) : null,
+          live ? el("button", { type: "button", class: "button button-small button-dark", text: event.status === "active" ? "Pausar venta" : "Poner a la venta", onclick: async () => {
+            await postJson("/api/band-portal/events", { bandKey, action: "status", eventId: event.id, status: event.status === "active" ? "hidden" : "active" });
+            renderEvents();
+          } }) : null,
+          event.paid_tickets ? el("button", { type: "button", class: "button button-small button-dark", text: "Lista de entradas", onclick: async () => {
+            if (!door.hidden) { door.hidden = true; return; }
+            const { tickets } = await postJson("/api/band-portal/events", { bandKey, action: "tickets", eventId: event.id });
+            door.replaceChildren(...tickets.map((t) => el("li", {}, el("span", { text: `${t.buyer_name || t.buyer_email || "—"} · ${t.code}` }), el("span", { text: t.status === "used" ? "✅ dentro" : t.status === "void" ? "anulada" : "pendiente" }))));
+            door.hidden = false;
+          } }) : null,
+          live ? el("button", { type: "button", class: "button button-small button-dark", text: "Cancelar concierto", onclick: async () => {
+            const warn = event.paid_tickets ? `Hay ${event.paid_tickets} entradas vendidas: GrooveCave devolverá el dinero a todos los compradores. ` : "";
+            if (!confirm(`${warn}¿Cancelar «${event.title}»? No se puede deshacer.`)) return;
+            await postJson("/api/band-portal/events", { bandKey, action: "cancel", eventId: event.id });
+            renderEvents();
+          } }) : null),
+        door);
+    }) : [el("li", { class: "arena-empty", text: "Aún no habéis publicado conciertos." })]));
+    const select = $("doorEvent");
+    const current = select.value;
+    const doorEvents = myEvents.filter((e) => e.upcoming && e.status !== "cancelled" && e.paid_tickets);
+    select.replaceChildren(el("option", { value: "", text: doorEvents.length ? "Cualquier concierto de la banda" : "Sin conciertos con entradas vendidas" }),
+      ...doorEvents.map((e) => el("option", { value: e.id, text: `${e.title} · ${fmtWhen(e.starts_at)}` })));
+    if (doorEvents.some((e) => String(e.id) === current)) select.value = current;
+    else if (doorEvents.length === 1) select.value = doorEvents[0].id;
+  };
+
+  $("eventCancel").addEventListener("click", resetEventForm);
+  $("eventForm").addEventListener("submit", async (event) => {
+    event.preventDefault();
+    const form = event.target;
+    if (!form.reportValidity()) return;
+    const data = Object.fromEntries(new FormData(form));
+    data.startsAt = new Date(data.startsAtLocal).toISOString();
+    try {
+      await postJson("/api/band-portal/events", { bandKey, action: data.eventId ? "update" : "create", ...data });
+      $("eventMessage").textContent = data.eventId ? "Concierto actualizado." : "¡Concierto publicado! Ya aparece en vuestro perfil y en Conciertos.";
+      resetEventForm();
+      renderEvents();
+    } catch (error) {
+      $("eventMessage").textContent = error.message;
+    }
+  });
+
+  // Control de acceso: cámara con BarcodeDetector (Android/Chrome) o jsQR (iPhone y el resto), o el código a mano.
+  let scanStream = null;
+  let scanTimer = null;
+  let scanBusy = false;
+  const showDoor = (ok, title, detail) => {
+    const box = $("doorResult");
+    box.className = `door-result ${ok ? "ok" : "bad"}`;
+    box.replaceChildren(document.createTextNode(`${ok ? "✅" : "⛔"} ${title}`), detail ? el("small", { text: detail }) : "");
+    box.hidden = false;
+    if (navigator.vibrate) navigator.vibrate(ok ? 80 : [200, 80, 200]);
+  };
+  const checkin = async (code) => {
+    scanBusy = true;
+    try {
+      const result = await postJson("/api/band-portal/events", { bandKey, action: "checkin", code, eventId: $("doorEvent").value || undefined });
+      showDoor(result.ok, result.message, [result.buyerName, result.code].filter(Boolean).join(" · "));
+      if (result.ok) renderEvents().catch(() => {});
+    } catch (error) {
+      showDoor(false, error.message);
+    } finally {
+      setTimeout(() => { scanBusy = false; }, 2200);
+    }
+  };
+  const loadJsQr = () => window.jsQR ? Promise.resolve() : new Promise((resolve, reject) => {
+    const script = document.createElement("script");
+    script.src = "/vendor/jsQR.js";
+    script.onload = resolve; script.onerror = reject;
+    document.head.append(script);
+  });
+  const stopScan = () => {
+    clearInterval(scanTimer);
+    scanStream?.getTracks().forEach((t) => t.stop());
+    scanStream = null;
+    $("scanVideo").hidden = true; $("scanStop").hidden = true; $("scanStart").hidden = false;
+  };
+  $("scanStop").addEventListener("click", stopScan);
+  $("scanStart").addEventListener("click", async () => {
+    const video = $("scanVideo");
+    try {
+      scanStream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "environment" }, audio: false });
+    } catch {
+      showDoor(false, "No se pudo abrir la cámara", "Da permiso a la cámara en el navegador o escribe el código a mano.");
+      return;
+    }
+    video.srcObject = scanStream;
+    video.hidden = false; $("scanStop").hidden = false; $("scanStart").hidden = true;
+    await video.play().catch(() => {});
+    let detector = null;
+    if ("BarcodeDetector" in window) {
+      try { detector = new window.BarcodeDetector({ formats: ["qr_code"] }); } catch { detector = null; }
+    }
+    if (!detector) await loadJsQr().catch(() => showDoor(false, "No se pudo cargar el lector de QR", "Escribe el código a mano."));
+    const canvas = document.createElement("canvas");
+    const ctx = canvas.getContext("2d", { willReadFrequently: true });
+    scanTimer = setInterval(async () => {
+      if (scanBusy || !scanStream || video.readyState < 2) return;
+      let value = null;
+      try {
+        if (detector) value = (await detector.detect(video))[0]?.rawValue || null;
+        else if (window.jsQR) {
+          const size = 480;
+          const scale = Math.min(1, size / Math.max(video.videoWidth, video.videoHeight));
+          canvas.width = Math.round(video.videoWidth * scale); canvas.height = Math.round(video.videoHeight * scale);
+          ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+          value = window.jsQR(ctx.getImageData(0, 0, canvas.width, canvas.height).data, canvas.width, canvas.height, { inversionAttempts: "dontInvert" })?.data || null;
+        }
+      } catch { value = null; }
+      if (value) checkin(value);
+    }, 250);
+  });
+  $("doorForm").addEventListener("submit", (event) => {
+    event.preventDefault();
+    const input = event.target.elements.code;
+    if (!input.value.trim()) return;
+    checkin(input.value);
+    input.value = "";
+  });
+
   const refresh = async () => {
     me = await postJson("/api/band-portal", { bandKey });
     $("bandName").textContent = me.band.name;
@@ -179,7 +344,7 @@
     if (genreSelect && !genreSelect.dataset.touched) genreSelect.value = me.band.genre;
     renderTracks();
     renderProfile();
-    await Promise.all([renderBandMonth(), renderAiWinners(), renderStats(), renderShop()]).catch((error) => console.error(error));
+    await Promise.all([renderBandMonth(), renderAiWinners(), renderStats(), renderShop(), renderEvents()]).catch((error) => console.error(error));
   };
 
   const login = async (key) => {
